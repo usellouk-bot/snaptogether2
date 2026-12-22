@@ -34,13 +34,15 @@
  */
 
 const { test, expect } = require('@playwright/test');
+const { stubRoutes } = require('../../mocks/app-stubs');
 
-const BASE_URL = 'https://usellouk-bot.github.io/snaptogether2/';
+const BASE_URL = './'; // baseURL מהקונפיג — מקומי או CI, לא האתר הפרוס
 
 // ── helpers ───────────────────────────────────────────────────
 
 async function openApp(page) {
-  await page.goto(BASE_URL, { waitUntil: 'networkidle', timeout: 30000 });
+  await stubRoutes(page);
+  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
 }
 
@@ -76,18 +78,23 @@ async function injectFakeGallery(page, count = 5, openIdx = 0) {
 /**
  * Read current lightbox state from the page
  */
+async function evalMain(page, code) {
+  return page.evaluate((c) => {
+    const sc = document.createElement('script');
+    sc.textContent = 'window.__evalResult = (function(){' + c + '})();';
+    document.head.appendChild(sc); sc.remove();
+    return window.__evalResult;
+  }, code);
+}
 async function getLBState(page) {
-  return page.evaluate(() => ({
-    zoom: window._lbZoom,
-    panX: window._lbPanX,
-    panY: window._lbPanY,
-    idx: window._lbCurrentIdx,
-    isGallery: window._lbIsGalleryMode,
+  const st = await evalMain(page, 'return {zoom:_lbZoom,panX:_lbPanX,panY:_lbPanY,idx:_lbCurrentIdx,isGallery:_lbIsGalleryMode};');
+  const dom = await page.evaluate(() => ({
     isOpen: document.getElementById('lb').classList.contains('open'),
     counterText: document.getElementById('lb-counter')?.textContent || '',
     prevDisplay: getComputedStyle(document.getElementById('lb-prev')).display,
     nextDisplay: getComputedStyle(document.getElementById('lb-next')).display,
   }));
+  return { ...st, ...dom };
 }
 
 // ── SIM-UX-01 ─────────────────────────────────────────────────
@@ -217,12 +224,7 @@ test('SIM-UX-07: Pan when zoom > 1 changes _lbPanX', async ({ page }) => {
   await page.waitForTimeout(100);
 
   // Then pan via direct state manipulation (same as what touchmove does)
-  await page.evaluate(() => {
-    window._lbPanX = 40;
-    window._lbPanY = 20;
-    window._lbClampPan();
-    window._lbApplyTransform();
-  });
+  await evalMain(page, '_lbPanX=40;_lbPanY=20;_lbClampPan();_lbApplyTransform();');
   await page.waitForTimeout(100);
 
   const state = await getLBState(page);
@@ -246,10 +248,7 @@ test('SIM-UX-08: Swipe down closes lightbox when zoom=1, not when zoom>1', async
   await page.waitForTimeout(100);
 
   // Simulate the swipe down decision logic directly
-  const wouldCloseWhileZoomed = await page.evaluate(() => {
-    // When zoom > 1, the touchend handler returns early
-    return window._lbZoom > 1; // returns true = would NOT close (correct behavior)
-  });
+  const wouldCloseWhileZoomed = await evalMain(page, 'return _lbZoom > 1;');
   expect(wouldCloseWhileZoomed, 'When zoomed, swipe down must not close').toBe(true);
 
   // Part B: reset zoom, then swipe down — must close
@@ -331,15 +330,15 @@ test('SIM-UX-12: Video navigation does not crash', async ({ page }) => {
   let threw = false;
   page.on('pageerror', () => { threw = true; });
 
-  await page.evaluate(() => {
-    const dataURL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-    window._lbDisplayPhotos = [
+  await evalMain(page, `
+    var dataURL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    _lbDisplayPhotos = [
       { url: dataURL, cloudUrl: dataURL, type: 'image', ts: new Date().toISOString() },
-      { url: 'https://www.w3schools.com/html/mov_bbb.mp4', cloudUrl: null, type: 'video', ts: new Date().toISOString() },
+      { url: dataURL, cloudUrl: dataURL, type: 'video', ts: new Date().toISOString() },
       { url: dataURL, cloudUrl: dataURL, type: 'image', ts: new Date().toISOString() },
     ];
-    window.openPhotoLB(0);
-  });
+    openPhotoLB(0);
+  `);
   await page.waitForTimeout(200);
 
   // Navigate to video
@@ -367,12 +366,7 @@ test('SIM-UX-13: Close resets all lightbox state', async ({ page }) => {
   await injectFakeGallery(page, 5, 2);
 
   // Modify state: zoom, pan, index
-  await page.evaluate(() => {
-    window._lbFocalZoom(200, 300, 3.0);
-    window._lbPanX = 50;
-    window._lbPanY = 30;
-    window._lbApplyTransform();
-  });
+  await evalMain(page, '_lbFocalZoom(200,300,3.0);_lbPanX=50;_lbPanY=30;_lbApplyTransform();');
   await page.waitForTimeout(100);
 
   // Close

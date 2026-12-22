@@ -12,13 +12,15 @@
  */
 
 const { test, expect } = require('@playwright/test');
+const { stubRoutes } = require('./mocks/app-stubs');
 
-const BASE_URL = 'https://usellouk-bot.github.io/snaptogether2/';
+const BASE_URL = './'; // baseURL מהקונפיג
 const EXPECTED_BUILD = 'self-service-v4';
 
 // ── helpers ───────────────────────────────────────────────────
 async function openApp(page) {
-  await page.goto(BASE_URL, { waitUntil: 'networkidle', timeout: 30000 });
+  await stubRoutes(page);
+  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
 }
 
@@ -88,7 +90,7 @@ test('6. Create Event button NOT visible before login', async ({ page }) => {
 
 test('7. Admin login screen reachable via ?screen=admin — shows email and password fields (P0)', async ({ page }) => {
   // P0-FIX: Admin button is hidden. Admin must use ?screen=admin path.
-  await page.goto(BASE_URL + '?screen=admin', { waitUntil: 'networkidle', timeout: 30000 });
+  await page.goto(BASE_URL + '?screen=admin', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
   await page.waitForTimeout(400);
   await expect(page.locator('#s-admin')).toBeVisible({ timeout: 5000 });
@@ -105,7 +107,7 @@ test('8. Build version is visible and matches expected', async ({ page }) => {
 });
 
 test('9. Guest cannot access admin screen directly', async ({ page }) => {
-  await page.goto(BASE_URL + '?screen=admin', { waitUntil: 'networkidle' });
+  await page.goto(BASE_URL + '?screen=admin', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#app', { timeout: 10000 });
   const dashboard = page.locator('#adm-dash');
   const isHidden = await dashboard.isHidden().catch(() => true);
@@ -137,7 +139,7 @@ test('11. Manager invite panel hidden on page load', async ({ page }) => {
 
 test('12. ?manager_invite= link opens manager_entry screen', async ({ page }) => {
   await page.goto(BASE_URL + '?manager_invite=MGR-TESTCODE&ev=STTEST1',
-    { waitUntil: 'networkidle', timeout: 30000 });
+    { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
   // Should navigate to manager_entry screen
   await page.waitForTimeout(600); // wait for setTimeout in handleDeepLink
@@ -164,7 +166,7 @@ test('14. manager entry confirm button exists', async ({ page }) => {
 
 test('15. manager_entry shows email and password before login', async ({ page }) => {
   await page.goto(BASE_URL + '?manager_invite=MGR-TEST&ev=STTEST1',
-    { waitUntil: 'networkidle', timeout: 30000 });
+    { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
   await page.waitForTimeout(600);
   // Login card visible
@@ -187,7 +189,7 @@ test('16. Guest ?code= link still works — not broken', async ({ page }) => {
 
 test('17. ?screen=admin link still works — not broken', async ({ page }) => {
   await page.goto(BASE_URL + '?screen=admin',
-    { waitUntil: 'networkidle', timeout: 30000 });
+    { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
   await page.waitForTimeout(400);
   // Admin screen should be active (login view shown, not broken)

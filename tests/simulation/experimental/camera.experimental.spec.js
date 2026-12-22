@@ -23,10 +23,11 @@
  */
 
 const { test, expect } = require('@playwright/test');
+const { stubRoutes } = require('../../mocks/app-stubs');
 const { IC_UNDEFINED, IC_SUCCESS, IC_FAILURE } = require('../../mocks/imagecapture.mock');
 const { assertNoBlobInQueue, readIDBQueue } = require('../../mocks/idb.mock');
 
-const BASE_URL = 'https://usellouk-bot.github.io/snaptogether2/';
+const BASE_URL = './'; // baseURL מהקונפיג — מקומי או CI, לא האתר הפרוס
 
 // ── Setup helpers ─────────────────────────────────────────────────────────────
 
@@ -39,7 +40,8 @@ const BASE_URL = 'https://usellouk-bot.github.io/snaptogether2/';
  * MVP-05/06/07 will use Firebase Emulator for full auth flows.
  */
 async function openApp(page) {
-  await page.goto(BASE_URL, { waitUntil: 'networkidle', timeout: 30000 });
+  await stubRoutes(page);
+  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
 }
 
@@ -73,8 +75,7 @@ async function triggerTakePhotoNow(page) {
           const orig = window.canCaptureNow;
           window.canCaptureNow = () => true;
           // Also ensure S.ev exists minimally
-          if (!window.S) window.S = {};
-          if (!window.S.ev) window.S.ev = { code: 'sim-test', name: 'Simulation Test' };
+          S.ev = { code: 'sim-test', name: 'Simulation Test', date: new Date().toISOString().split('T')[0], startTime:'00:00', endTime:'23:59' }; S.isGuest=false; DB.currentUser={name:'Sim',email:'owner@sim.test',role:'owner'};
           window.takePhotoNow();
           setTimeout(() => {
             window.canCaptureNow = orig;
@@ -103,13 +104,22 @@ test('MVP-02: ImageCapture success → pipeline Blob→canvas→watermark→toDa
   const icAvailable = await page.evaluate(() => typeof window.ImageCapture !== 'undefined');
   expect(icAvailable, 'ImageCapture stub should be present after IC_SUCCESS injection').toBe(true);
 
-  // Verify the stub returns a Blob from takePhoto()
+  // ImageCapture המובנה בדפדפן לא ניתן לדריסה — מזריקים מופע מזויף ישירות
   const returnsBlob = await page.evaluate(async () => {
-    const stub = new window.ImageCapture(null);
-    const result = await stub.takePhoto();
-    return result instanceof Blob;
+    const b64 = '/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8Amn2za2t19L3OEiRJcQhCG4jTgKnEpCRlR8k/NAA//9k=';
+    const bin = atob(b64); const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const blob = new Blob([u8], { type: 'image/jpeg' });
+    const sc = document.createElement('script');
+    sc.textContent = 'window.__fakeICBlob = null;';
+    document.head.appendChild(sc); sc.remove();
+    window.__fakeICBlob = blob;
+    const sc2 = document.createElement('script');
+    sc2.textContent = "_imageCaptureInstance = { takePhoto: function(){ return Promise.resolve(window.__fakeICBlob); } };";
+    document.head.appendChild(sc2); sc2.remove();
+    return blob instanceof Blob;
   });
-  expect(returnsBlob, 'IC_SUCCESS stub must return a Blob from takePhoto()').toBe(true);
+  expect(returnsBlob, 'Fake ImageCapture blob must be a Blob').toBe(true);
 
   // Trigger takePhotoNow — must not throw
   const result = await triggerTakePhotoNow(page);

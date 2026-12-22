@@ -17,11 +17,13 @@
  */
 
 const { test, expect } = require('@playwright/test');
+const { stubRoutes } = require('../../mocks/app-stubs');
 
-const BASE_URL = 'https://usellouk-bot.github.io/snaptogether2/';
+const BASE_URL = './'; // baseURL מהקונפיג
 
 async function openApp(page) {
-  await page.goto(BASE_URL, { waitUntil: 'networkidle', timeout: 30000 });
+  await stubRoutes(page);
+  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
 }
 

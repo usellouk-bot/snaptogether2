@@ -920,6 +920,30 @@ check('ST-CLOUD-017: פיילוט בענן בעל האירוע ללא מגבלת
   && html.includes('מנגנון המגבלה נשמר בהמתנה למודל התשלום העתידי')
   && html.includes('if(S.ev.freePlan||S.ev.free) return 50;'));
 
+// ── איפוס סיסמה אמיתי ──
+console.log('\n[איפוס סיסמה]');
+check('ST-AUTH-001: שכחתי סיסמה שולח מייל איפוס דרך Firebase',
+  html.includes('auth.sendPasswordResetEmail(email)'));
+check('ST-AUTH-002: אין שינוי סיסמה מקומי במסך האיפוס',
+  !html.includes('fp-newpass') && !html.includes('fpStep'));
+check('ST-AUTH-003: הודעות עברית לשגיאות איפוס',
+  html.includes('auth/user-not-found') && html.includes('auth/too-many-requests')
+  && html.includes('לא נמצא חשבון') && html.includes('יותר מדי ניסיונות'));
+check('ST-AUTH-004: מייל האיפוס בעברית ובדיקת ספאם',
+  html.includes("auth.languageCode='he'") && html.includes('בדוק בספאם'));
+
+// ── כיסוי מלא: כל מטפל inline מוגדר ──
+console.log('\n[כיסוי מלא]');
+check('ST-COV-001: כל מטפלי onclick/onchange/oninput מוגדרים בקוד', (() => {
+  const refs = new Set([...html.matchAll(/on(?:click|change|input|keydown)="([A-Za-z_$][\w$]*)\(/g)].map(m => m[1]));
+  const defs = new Set([...html.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)].map(m => m[1]));
+  const ignore = new Set(['if', 'event', 'document', 'this', 'S']);
+  return [...refs].every(r => ignore.has(r) || defs.has(r));
+})());
+check('ST-COV-002: בדיקת סימולציית כיסוי מלא קיימת',
+  fs.existsSync(path.join(__dirname, 'simulation', 'core', 'full-coverage.core.spec.js')));
+
+
 const total = passed + failed;
 console.log('\n' + '─'.repeat(44));
 console.log('תוצאה: ' + passed + '/' + total + ' בדיקות עברו');

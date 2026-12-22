@@ -22,10 +22,11 @@
  */
 
 const { test, expect } = require('@playwright/test');
+const { stubRoutes } = require('../../mocks/app-stubs');
 const { IC_UNDEFINED, IC_SUCCESS, IC_FAILURE } = require('../../mocks/imagecapture.mock');
 const { assertNoBlobInQueue, readIDBQueue } = require('../../mocks/idb.mock');
 
-const BASE_URL = 'https://usellouk-bot.github.io/snaptogether2/';
+const BASE_URL = './'; // baseURL מהקונפיג
 
 // ── Setup helpers ─────────────────────────────────────────────────────────────
 
@@ -38,7 +39,8 @@ const BASE_URL = 'https://usellouk-bot.github.io/snaptogether2/';
  * MVP-05/06/07 will use Firebase Emulator for full auth flows.
  */
 async function openApp(page) {
-  await page.goto(BASE_URL, { waitUntil: 'networkidle', timeout: 30000 });
+  await stubRoutes(page);
+  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
 }
 
@@ -73,7 +75,7 @@ async function triggerTakePhotoNow(page) {
           window.canCaptureNow = () => true;
           // Also ensure S.ev exists minimally
           if (!window.S) window.S = {};
-          if (!window.S.ev) window.S.ev = { code: 'sim-test', name: 'Simulation Test' };
+          if (!window.S.ev) window.S.ev = { code: 'sim-test', name: 'Simulation Test', date: new Date().toISOString().split('T')[0], startTime:'00:00', endTime:'23:59' }; S.isGuest=false; DB.currentUser={name:'Sim',email:'owner@sim.test',role:'owner'};
           window.takePhotoNow();
           setTimeout(() => {
             window.canCaptureNow = orig;

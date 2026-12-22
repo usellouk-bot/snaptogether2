@@ -11,7 +11,7 @@
  *   expect(items.length).toBe(3);
  *
  * IDB schema (from production code):
- *   DB name: 'MomenPixDB'
+ *   DB name: 'momenpix_queue'
  *   Store:   'queue'
  *   keyPath: 'ts' (ISO string)
  *   Values:  { dataURL, ts, uploaderName, uploaderId, deviceId, eventCode, source, capturedAt }
@@ -28,7 +28,7 @@
 async function readIDBQueue(page) {
   return page.evaluate(() => {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open('MomenPixDB');
+      const req = indexedDB.open('momenpix_queue');
       req.onerror = () => reject(new Error('IDB open failed'));
       req.onsuccess = (e) => {
         const db = e.target.result;
@@ -57,7 +57,7 @@ async function readIDBQueue(page) {
 async function assertNoBlobInQueue(page) {
   return page.evaluate(() => {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open('MomenPixDB');
+      const req = indexedDB.open('momenpix_queue');
       req.onerror = () => reject(new Error('IDB open failed'));
       req.onsuccess = (e) => {
         const db = e.target.result;

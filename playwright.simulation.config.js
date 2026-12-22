@@ -24,8 +24,10 @@ module.exports = defineConfig({
     ['json', { outputFile: 'test-results/simulation-results.json' }],
   ],
   use: {
-    baseURL: 'https://usellouk-bot.github.io/snaptogether2/',
+    baseURL: process.env.MP_BASE_URL || 'http://127.0.0.1:8765/',
     headless: true,
+    serviceWorkers: 'block',
+    launchOptions: process.env.MP_CHROME_PATH ? { executablePath: process.env.MP_CHROME_PATH, args: ['--no-sandbox'] } : undefined,
     screenshot: 'only-on-failure',
     video: 'off',
     navigationTimeout: 60000,
@@ -35,13 +37,21 @@ module.exports = defineConfig({
       'Pragma': 'no-cache',
     },
   },
+  webServer: process.env.MP_BASE_URL ? undefined : {
+    command: 'python3 -m http.server 8765 --bind 127.0.0.1',
+    url: 'http://127.0.0.1:8765/',
+    reuseExistingServer: true,
+    timeout: 30000,
+  },
   projects: [
     {
       name: 'simulation-chromium',
       use: {
         ...devices['Desktop Chrome'],
         launchOptions: {
+          ...(process.env.MP_CHROME_PATH ? { executablePath: process.env.MP_CHROME_PATH } : {}),
           args: [
+            '--no-sandbox',
             '--use-fake-device-for-media-stream',
             '--use-fake-ui-for-media-stream',
             '--disable-cache',

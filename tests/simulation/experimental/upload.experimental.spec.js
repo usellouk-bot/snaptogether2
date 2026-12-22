@@ -17,14 +17,16 @@
  */
 
 const { test, expect } = require('@playwright/test');
+const { stubRoutes } = require('../../mocks/app-stubs');
 const { IC_UNDEFINED } = require('../../mocks/imagecapture.mock');
 const { mockCloudinaryFail } = require('../../mocks/cloudinary.mock');
 const { readIDBQueue, assertNoBlobInQueue } = require('../../mocks/idb.mock');
 
-const BASE_URL = 'https://usellouk-bot.github.io/snaptogether2/';
+const BASE_URL = './'; // baseURL מהקונפיג — מקומי או CI, לא האתר הפרוס
 
 async function openApp(page) {
-  await page.goto(BASE_URL, { waitUntil: 'networkidle', timeout: 30000 });
+  await stubRoutes(page);
+  await page.goto(BASE_URL, { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
 }
 
@@ -38,8 +40,7 @@ async function takeFakePhoto(page) {
   return page.evaluate(() => {
     return new Promise((resolve) => {
       try {
-        if (!window.S) window.S = {};
-        if (!window.S.ev) window.S.ev = { code: 'sim-test', name: 'Simulation Test' };
+        S.ev = { code: 'sim-test', name: 'Simulation Test', date: new Date().toISOString().split('T')[0], startTime:'00:00', endTime:'23:59' }; S.isGuest=false; DB.currentUser={name:'Sim',email:'owner@sim.test',role:'owner'};
 
         // Patch canCaptureNow to allow capture
         const origCCN = window.canCaptureNow;

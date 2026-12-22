@@ -21,7 +21,7 @@
  * takePhotoNow() will fall through to _captureFromCanvas().
  */
 const IC_UNDEFINED = () => {
-  delete window.ImageCapture;
+  Object.defineProperty(window,'ImageCapture',{value:undefined,configurable:true,writable:true});
 };
 
 /**
@@ -51,10 +51,10 @@ const IC_SUCCESS = () => {
   for (let i = 0; i < byteString.length; i++) ia[i] = byteString.charCodeAt(i);
   const fakeBlob = new Blob([ab], { type: 'image/jpeg' });
 
-  window.ImageCapture = class FakeImageCapture {
+  Object.defineProperty(window,'ImageCapture',{configurable:true,writable:true,value:class FakeImageCapture {
     constructor(track) { this._track = track; }
     takePhoto() { return Promise.resolve(fakeBlob); }
-  };
+  }});
 };
 
 /**
@@ -64,10 +64,10 @@ const IC_SUCCESS = () => {
  * No crash. Upload must still complete.
  */
 const IC_FAILURE = () => {
-  window.ImageCapture = class FakeImageCaptureFailure {
+  Object.defineProperty(window,'ImageCapture',{configurable:true,writable:true,value:class FakeImageCaptureFailure {
     constructor(track) { this._track = track; }
     takePhoto() { return Promise.reject(new Error('FakeImageCapture: simulated hardware failure')); }
-  };
+  }});
 };
 
 module.exports = { IC_UNDEFINED, IC_SUCCESS, IC_FAILURE };

@@ -108,8 +108,7 @@ async function openApp(page, cloudinaryHandler) {
 
   await page.route('**/firebase-*-compat.js', route =>
     route.fulfill({ status: 200, contentType: 'application/javascript', body: FIREBASE_STUB }));
-  await page.route(/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net\/npm\/(jsqr|firebase)/, route => {
-    if (route.request().url().includes('firebase')) return route.fallback();
+  await page.route(/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net\/npm\/jsqr/, route => {
     return route.fulfill({ status: 200, contentType: 'application/javascript', body: LIB_STUBS });
   });
   await page.route(/fonts\.googleapis\.com|fonts\.gstatic\.com/, route =>
@@ -117,11 +116,25 @@ async function openApp(page, cloudinaryHandler) {
   await page.route('https://api.cloudinary.com/**', async route => {
     const req = route.request();
     let postData = '';
-    try { postData = req.postData() || ''; } catch (e) { /* multipart binary */ }
+    try { const b = req.postDataBuffer(); postData = b ? b.toString('latin1') : (req.postData() || ''); } catch (e) { /* multipart binary */ }
     cloudinaryCalls.push({ url: req.url(), method: req.method(), postData });
     await cloudinaryHandler(route, req.url());
   });
 
+  await page.addInitScript(() => {
+    window.__formEntries = [];
+    const origFetch = window.fetch;
+    window.fetch = function (url, opts) {
+      try {
+        if (opts && opts.body && typeof opts.body.entries === 'function') {
+          const entries = {};
+          for (const [k, v] of opts.body.entries()) entries[k] = typeof v === 'string' ? v : '[file]';
+          window.__formEntries.push({ url: String(url), entries });
+        }
+      } catch (e) {}
+      return origFetch.apply(this, arguments);
+    };
+  });
   await page.goto('./', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#s-create', { state: 'attached', timeout: 10000 });
   // ודא שהסקריפט הראשי רץ (הפונקציות הגלובליות קיימות)
@@ -240,7 +253,8 @@ test('OC-03: בדיקת חיבור תקינה → האירוע נוצר ו-stora
   // בדיקת החיבור הלכה לענן בעל האירוע עם ה-preset שלו
   expect(calls.length).toBeGreaterThanOrEqual(1);
   expect(calls[0].url).toContain('/v1_1/owner-cloud/image/upload');
-  expect(calls[0].postData).toContain('owner-preset');
+  const fe = await page.evaluate(() => window.__formEntries);
+  expect(fe[0].entries.upload_preset).toBe('owner-preset');
 });
 
 // ── OC-04 / OC-05 ────────────────────────────────────────────────────────────
@@ -263,8 +277,9 @@ test('OC-04: העלאת תמונת אורח הולכת לענן בעל האיר�
   expect(calls.length).toBe(1);
   expect(calls[0].url).toContain('/v1_1/owner-cloud/image/upload');
   expect(calls[0].url).not.toContain('dufzgvkzi');
-  expect(calls[0].postData).toContain('owner-preset');
-  expect(calls[0].postData).toContain('my-event-folder');
+  const fe = await page.evaluate(() => window.__formEntries);
+  expect(fe[0].entries.upload_preset).toBe('owner-preset');
+  expect(fe[0].entries.folder).toContain('my-event-folder');
 });
 
 test('OC-05: אירוע בלי storage עדיין מעלה לענן המקורי של Momenpix', async ({ page }) => {
@@ -278,7 +293,8 @@ test('OC-05: אירוע בלי storage עדיין מעלה לענן המקורי
   expect(result && result.url).toContain('res.cloudinary.com/dufzgvkzi/');
   expect(calls.length).toBe(1);
   expect(calls[0].url).toContain('/v1_1/dufzgvkzi/image/upload');
-  expect(calls[0].postData).toContain('snaptogether');
+  const fe = await page.evaluate(() => window.__formEntries);
+  expect(fe[0].entries.upload_preset).toBe('snaptogether');
 });
 
 // ── OC-06: פיילוט ללא מגבלת תמונות ─────────────────────────────────────────
