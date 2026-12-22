@@ -24,6 +24,27 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/events/$(eventCode)).data.ownerId == request.auth.uid;
     }
 
+    // ── Helper: owner Cloudinary storage shape ────────────────
+    // storage is optional (legacy events use the default cloud).
+    // When present it must be exactly the owner-cloud fields —
+    // cloud name + unsigned preset are not secrets; no API secret.
+    function validStorage(data) {
+      return !('storage' in data)
+        || data.storage == null
+        || (data.storage is map
+            && data.storage.keys().hasOnly(['provider','cloudName','uploadPreset','folder'])
+            && data.storage.provider == 'cloudinary'
+            && data.storage.cloudName is string
+            && data.storage.cloudName.size() > 0
+            && data.storage.cloudName.size() <= 100
+            && data.storage.uploadPreset is string
+            && data.storage.uploadPreset.size() > 0
+            && data.storage.uploadPreset.size() <= 100
+            && (!('folder' in data.storage)
+                || (data.storage.folder is string
+                    && data.storage.folder.size() <= 200)));
+    }
+
     // ── Helper: is non-anonymous user ─────────────────────────
     function isNonAnonymous() {
       return request.auth != null
@@ -38,7 +59,8 @@ service cloud.firestore {
 
       // Create: non-anonymous, ownerId must match uid
       allow create: if isNonAnonymous()
-                    && request.resource.data.ownerId == request.auth.uid;
+                    && request.resource.data.ownerId == request.auth.uid
+                    && validStorage(request.resource.data);
 
       // Update — Owner: can update any field except paid cannot go false→true (payment only)
       // Manager: can only update date/startTime/endTime (operational fields)
@@ -46,7 +68,8 @@ service cloud.firestore {
                     && (
                       // Owner updates — paid field cannot be changed by client
                       (request.auth.uid == resource.data.ownerId
-                       && request.resource.data.paid == resource.data.paid)
+                       && request.resource.data.paid == resource.data.paid
+                       && validStorage(request.resource.data))
                       ||
                       // Manager updates — ONLY date/startTime/endTime allowed
                       (isActiveManager(eventCode)

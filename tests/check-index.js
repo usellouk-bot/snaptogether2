@@ -483,7 +483,6 @@ check('ST-DASH-010: מנהל לא יכול להוריד ZIP — doDL חוסם',
   })());
 
 // ── סיכום ────────────────────────────────────────────────────
-const total = passed + failed;
 // ── Sprint Reliability + Memory Signals (June 2026) ──────────────────────────
 
 check('ST-VER-001: APP_VERSION constant קיימת',
@@ -853,6 +852,75 @@ check('DL-04: fbGetPhotos עדיין מכילה .limit(200) — לא שונתה'
   })());
 
 
+
+// ── ענן Cloudinary של בעל האירוע ─────────────────────────────
+console.log('\n[ענן בעל האירוע]');
+const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
+check('ST-CLOUD-001: שדות חיבור ענן ביצירת אירוע',
+  html.includes('id="c-cloud-name"') && html.includes('id="c-upload-preset"') && html.includes('id="c-cloud-folder"'));
+check('ST-CLOUD-002: הדרכה קצרה גלויה עם קישורים ישירים, בלי איורים',
+  html.includes('https://cloudinary.com/users/register_free')
+  && html.includes('https://console.cloudinary.com/settings/upload')
+  && html.includes('Unsigned')
+  && !html.includes('id="cloud-guide"')
+  && !html.includes('toggleCloudGuide'));
+check('ST-CLOUD-003: אזהרה קצרה לא להזין סיסמה',
+  html.includes('אלה לא סיסמאות. לעולם אל תזין כאן סיסמה.'));
+check('ST-CLOUD-004: בדיקת חיבור אמיתית קיימת',
+  html.includes('async function testCloudinaryConnection(') && html.includes('momenpix-connection-test'));
+check('ST-CLOUD-005: submitCreate בודק חיבור ושומר storage',
+  (() => {
+    const idx = html.indexOf('function submitCreate()');
+    const next = html.indexOf('\nfunction ', idx + 1);
+    const block = html.slice(idx, next > idx ? next : idx + 4000);
+    return block.includes('testCloudinaryConnection(storage)') && block.includes('storage:storage');
+  })());
+check('ST-CLOUD-006: hydrate טוען storage מ-Firestore',
+  html.includes('storage:           fbEv.storage'));
+check('ST-CLOUD-007: העלאת תמונה משתמשת בענן האירוע עם fallback',
+  (() => {
+    const idx = html.indexOf('async function uploadToCloudinary(');
+    const next = html.indexOf('\nasync function ', idx + 1);
+    const block = html.slice(idx, next > idx ? next : idx + 4000);
+    return block.includes('resolveEventStorage(eventCode,explicitStorage)')
+      && block.includes('storage?storage.uploadPreset:UPLOAD_PRESET')
+      && block.includes('storage?storage.cloudName:CLOUD_NAME');
+  })());
+check('ST-CLOUD-008: העלאת וידאו משתמשת בענן האירוע עם fallback',
+  (() => {
+    const idx = html.indexOf('async function uploadVideoToCloudinary(');
+    const next = html.indexOf('\n// ', idx + 1);
+    const block = html.slice(idx, next > idx ? next : idx + 1500);
+    return block.includes('resolveEventStorage(eventCode,explicitStorage)')
+      && block.includes('storage?storage.cloudName:CLOUD_NAME');
+  })());
+check('ST-CLOUD-009: תור IndexedDB שומר storage של האירוע',
+  html.includes('storage:(S.ev&&S.ev.code===eventCode)?(S.ev.storage||null)'));
+check('ST-CLOUD-010: העלאה חוזרת מהתור מעבירה storage',
+  html.includes('item, itemStorage)') && html.includes('fbGetEvent(item.eventCode)'));
+check('ST-CLOUD-011: עריכת אירוע מציגה חיבור ענן לבעלים',
+  html.includes('id="ed-cloud-card"') && html.includes('id="ed-cloud-name"'));
+check('ST-CLOUD-012: מנהל לא רואה כרטיס ענן בעריכה',
+  html.includes("mgrCloud.style.display='none'"));
+check('ST-CLOUD-013: rules מאמתים צורת storage ביצירה ובעדכון בעלים',
+  rules.includes('function validStorage(data)') && (rules.match(/validStorage\(request\.resource\.data\)/g) || []).length >= 2);
+check('ST-CLOUD-014: rules — מנהל מוגבל לשדות זמן בלבד (לא storage)',
+  rules.includes("hasOnly(['date','startTime','endTime','updatedAt'])"));
+check('ST-CLOUD-015: אין API secret בשדות האחסון',
+  !html.includes('storage.apiSecret') && !rules.includes("'apiSecret'"));
+check('ST-CLOUD-016: הגדרות הענן המקורי נשמרו בהמתנה למודל התשלום',
+  html.includes("const CLOUD_NAME = 'dufzgvkzi';")
+  && html.includes("const UPLOAD_PRESET = 'snaptogether';")
+  && html.includes('נשמרות בהמתנה למודל התשלום העתידי')
+  && html.includes('אסור למחוק או לשנות אותן'));
+
+check('ST-CLOUD-017: פיילוט בענן בעל האירוע ללא מגבלת תמונות, מגבלה נשמרת בהמתנה',
+  html.includes('function isOwnerCloudPilot()')
+  && html.includes('if(isOwnerCloudPilot()) return Infinity;')
+  && html.includes('מנגנון המגבלה נשמר בהמתנה למודל התשלום העתידי')
+  && html.includes('if(S.ev.freePlan||S.ev.free) return 50;'));
+
+const total = passed + failed;
 console.log('\n' + '─'.repeat(44));
 console.log('תוצאה: ' + passed + '/' + total + ' בדיקות עברו');
 

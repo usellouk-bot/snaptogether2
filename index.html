@@ -732,8 +732,24 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
         <div class="upload-box" onclick="document.getElementById('c-media').click()" id="c-mediabox">📎 לחץ להעלאת תמונה או קליפ</div>
       </div>
     </div>
+
+    <div class="card">
+      <div class="card-label">☁️ הענן שלך</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;">התמונות של האורחים יישמרו בענן שלך, בחינם. שלושה צעדים:</div>
+      <div style="margin:10px 0 12px;line-height:2;font-size:13px;color:var(--text2);">
+        <div><b style="color:var(--neon);">1.</b> פתח חשבון חינמי ב־Cloudinary <a href="https://cloudinary.com/users/register_free" target="_blank" rel="noopener" style="color:var(--neon);">מכאן</a></div>
+        <div><b style="color:var(--neon);">2.</b> העתק את <span dir="ltr">Cloud name</span> מהמסך הראשי</div>
+        <div><b style="color:var(--neon);">3.</b> צור הרשאת העלאה <a href="https://console.cloudinary.com/settings/upload" target="_blank" rel="noopener" style="color:var(--neon);">מכאן</a> — בחר <span dir="ltr">Unsigned</span> והעתק את שמה</div>
+      </div>
+      <div class="field"><label>שם הענן</label><input id="c-cloud-name" dir="ltr" placeholder="my-cloud-name" autocomplete="off" oninput="cloudFieldsChanged()"/></div>
+      <div class="field"><label>שם הרשאת ההעלאה</label><input id="c-upload-preset" dir="ltr" placeholder="momenpix" autocomplete="off" oninput="cloudFieldsChanged()"/></div>
+      <div class="field"><label>שם תיקייה</label><input id="c-cloud-folder" dir="ltr" placeholder="momenpix-event" autocomplete="off" oninput="cloudFieldsChanged()"/></div>
+      <button class="btn-ghost" style="margin:0;width:100%;" id="c-cloud-test-btn" onclick="testCloudFromCreate()">🔌 בדוק חיבור</button>
+      <div id="c-cloud-status" class="note" style="display:none;margin-top:8px;"></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:8px;">אלה לא סיסמאות. לעולם אל תזין כאן סיסמה.</div>
+    </div>
     <div id="c-warn" class="note note-warn" style="display:none;">⚠ מלא את כל שדות החובה</div>
-    <button class="btn-primary" onclick="submitCreate()">המשך לבחירת חבילה →</button>
+    <button class="btn-primary" onclick="submitCreate()">צור את האירוע →</button>
   </div>
 </div>
 
@@ -869,6 +885,22 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
       <div class="card-label" style="color:rgba(255,59,92,0.8);">דחיית תאריך</div>
       <div class="field"><label>תאריך חדש</label><input type="date" id="ed-newdate"/></div>
       <div style="font-size:11px;color:var(--text3);margin-top:4px;">בקשת הדחייה תישלח למנהל לאישור</div>
+    </div>
+
+    <div class="card" id="ed-cloud-card">
+      <div class="card-label">☁️ הענן שלך</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;" id="ed-cloud-current">התמונות עולות לענן ברירת המחדל.</div>
+      <div style="margin:10px 0 12px;line-height:2;font-size:13px;color:var(--text2);">
+        <div><b style="color:var(--neon);">1.</b> פתח חשבון חינמי ב־Cloudinary <a href="https://cloudinary.com/users/register_free" target="_blank" rel="noopener" style="color:var(--neon);">מכאן</a></div>
+        <div><b style="color:var(--neon);">2.</b> העתק את <span dir="ltr">Cloud name</span> מהמסך הראשי</div>
+        <div><b style="color:var(--neon);">3.</b> צור הרשאת העלאה <a href="https://console.cloudinary.com/settings/upload" target="_blank" rel="noopener" style="color:var(--neon);">מכאן</a> — בחר <span dir="ltr">Unsigned</span> והעתק את שמה</div>
+      </div>
+      <div class="field"><label>שם הענן</label><input id="ed-cloud-name" dir="ltr" placeholder="my-cloud-name" autocomplete="off" oninput="cloudFieldsChanged()"/></div>
+      <div class="field"><label>שם הרשאת ההעלאה</label><input id="ed-upload-preset" dir="ltr" placeholder="momenpix" autocomplete="off" oninput="cloudFieldsChanged()"/></div>
+      <div class="field"><label>שם תיקייה</label><input id="ed-cloud-folder" dir="ltr" placeholder="momenpix-event" autocomplete="off" oninput="cloudFieldsChanged()"/></div>
+      <button class="btn-ghost" style="margin:0;width:100%;" id="ed-cloud-test-btn" onclick="testCloudFromEdit()">🔌 בדוק חיבור</button>
+      <div id="ed-cloud-status" class="note" style="display:none;margin-top:8px;"></div>
+      <div style="font-size:11px;color:var(--text3);margin-top:8px;">אלה לא סיסמאות. לעולם אל תזין כאן סיסמה. שינוי ענן משפיע על העלאות חדשות בלבד.</div>
     </div>
     <button class="btn-primary" onclick="saveEditEvent()">שמור שינויים →</button>
     <button class="btn-ghost" onclick="back()">ביטול</button>
@@ -1590,10 +1622,18 @@ function fallbackQR(el,txt){
 function makeCode(){ return 'ST'+Math.random().toString(36).substr(2,5).toUpperCase(); }
 
 // ── PHOTO LIMIT — client-side only (server validation: Firebase Functions בשלב הבא) ──
+// פיילוט חינמי בענן בעל האירוע: ללא מגבלת תמונות כלל (גם לא 1000) —
+// המגבלה היחידה היא נפח הענן של בעל האירוע עצמו.
+// מנגנון המגבלה נשמר בהמתנה למודל התשלום העתידי (חבילות לפי כמות/נפח
+// בענן של עוזי) — אסור למחוק אותו, רק לא לאכוף אותו בפיילוט.
+function isOwnerCloudPilot(){
+  return !!(S.ev&&S.ev.storage&&S.ev.storage.provider==='cloudinary'&&S.ev.storage.cloudName);
+}
 function getPhotoLimit(){
+  if(isOwnerCloudPilot()) return Infinity; // פיילוט — ללא הגבלה
   if(S.ev.adminCreated===true) return 9999;
   if(S.ev.cameras===999) return 9999;
-  if(S.ev.freePlan||S.ev.free) return 50;
+  if(S.ev.freePlan||S.ev.free) return 50; // אירוע חינמי ישן על הענן של עוזי — מגן על המכסה שלו
   if(S.ev.photoLimit) return S.ev.photoLimit;
   return 9999; // אירוע בתשלום — ללא הגבלה מעשית
 }
@@ -2023,7 +2063,7 @@ function calcDur(){
   el.style.display='flex';
   el.innerHTML='<div class="note-dot"></div>⏱ משך: '+h+' שעות'+(mn?' '+mn+' דקות':'');
 }
-function submitCreate(){
+async function submitCreate(){
   const name=document.getElementById('c-name').value.trim();
   const o1n=document.getElementById('c-o1n').value.trim();
   const o1p=document.getElementById('c-o1p').value.trim();
@@ -2042,6 +2082,17 @@ function submitCreate(){
   }
   // Manager cannot create events
   if(isManagerSession()){showPermissionMessage('create');return;}
+  // ענן Cloudinary של בעל האירוע — חובה בפיילוט החינמי
+  const storage=readCloudFields('c');
+  const storageErr=validateCloudStorage(storage);
+  if(storageErr){showCloudStatus('c',storageErr,false);toast('⚠ '+storageErr);return;}
+  if(!isCloudTested(storage)){
+    showCloudStatus('c','⏳ בודק חיבור לענן שלך...',null);
+    const test=await testCloudinaryConnection(storage);
+    if(!test.ok){showCloudStatus('c',test.error,false);toast('⚠ החיבור לענן נכשל');return;}
+    markCloudTested(storage);
+    showCloudStatus('c','✓ החיבור לענן שלך עובד!',true);
+  }
   const ownerUid=mpCurrentUser.uid;
   const ownerEmail=mpCurrentUser.email||'';
   const ownerName=mpCurrentUser?(mpCurrentUser.displayName||'מנהל'):'מנהל';
@@ -2063,6 +2114,7 @@ function submitCreate(){
     originalEndTime:end,
     // M-05: Build identity and timezone
     timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Jerusalem',
+    storage:storage,
     createdWithVersion:APP_VERSION};
 
   // מנהל — עוקף תשלום, שומר ישר
@@ -2324,6 +2376,8 @@ function renderEditEvent(){
     document.getElementById('ed-date').value=S.ev.date||'';
     document.getElementById('ed-start').value=S.ev.startTime||'';
     document.getElementById('ed-end').value=S.ev.endTime||'';
+    const mgrCloud=document.getElementById('ed-cloud-card');
+    if(mgrCloud)mgrCloud.style.display='none';
     return;
   }
   // Owner/Admin: full edit with grace period check
@@ -2344,8 +2398,18 @@ function renderEditEvent(){
   document.getElementById('ed-date').value=S.ev.date||'';
   document.getElementById('ed-start').value=S.ev.startTime||'';
   document.getElementById('ed-end').value=S.ev.endTime||'';
+  const cloudCard=document.getElementById('ed-cloud-card');
+  if(cloudCard)cloudCard.style.display='';
+  const st=(S.ev.storage&&S.ev.storage.provider==='cloudinary')?S.ev.storage:null;
+  document.getElementById('ed-cloud-name').value=st?st.cloudName||'':'';
+  document.getElementById('ed-upload-preset').value=st?st.uploadPreset||'':'';
+  document.getElementById('ed-cloud-folder').value=st?st.folder||'':'';
+  document.getElementById('ed-cloud-current').textContent=st
+    ? 'התמונות עולות לענן שלך: '+st.cloudName+' / '+(st.folder||'momenpix')
+    : 'התמונות עולות לענן ברירת המחדל. אפשר לחבר כאן את הענן שלך.';
+  showCloudStatus('ed','',null);
 }
-function saveEditEvent(){
+async function saveEditEvent(){
   // Manager: enforce 2-hour buffer around original event time
   if(isManagerSession()){
     const origDate=S.ev.originalDate||S.ev.date;
@@ -2390,6 +2454,24 @@ function saveEditEvent(){
     return;
   }
   const newDate=document.getElementById('ed-newdate').value;
+  // ענן בעל האירוע: אם מולאו פרטים — אמת ובדוק חיבור לפני שמירה.
+  // אם השדות ריקים לגמרי — נשאר המצב הקיים (כולל ענן ברירת מחדל לאירועים ישנים).
+  const edStorage=readCloudFields('ed');
+  const edCloudTouched=!!(edStorage.cloudName||edStorage.uploadPreset||edStorage.folder);
+  if(edCloudTouched){
+    const edErr=validateCloudStorage(edStorage);
+    if(edErr){showCloudStatus('ed',edErr,false);toast('⚠ '+edErr);return;}
+    const cur=S.ev.storage||{};
+    const unchanged=cur.cloudName===edStorage.cloudName&&cur.uploadPreset===edStorage.uploadPreset&&(cur.folder||'')===edStorage.folder;
+    if(!unchanged&&!isCloudTested(edStorage)){
+      showCloudStatus('ed','⏳ בודק חיבור לענן...',null);
+      const edTest=await testCloudinaryConnection(edStorage);
+      if(!edTest.ok){showCloudStatus('ed',edTest.error,false);toast('⚠ החיבור לענן נכשל');return;}
+      markCloudTested(edStorage);
+      showCloudStatus('ed','✓ החיבור לענן עובד!',true);
+    }
+    S.ev.storage=edStorage;
+  }
   // R-02: removed fake delivery toast — no actual notification is sent
   S.ev.name=document.getElementById('ed-name')?.value||S.ev.name;
   S.ev.date=document.getElementById('ed-date').value;
@@ -2508,10 +2590,94 @@ function deleteScenario(i){
 // ═══════════════════════════════════════════════════════════
 // CLOUDINARY UPLOAD
 // ═══════════════════════════════════════════════════════════
+// הגדרות הענן המקורי של Momenpix — נשמרות בהמתנה למודל התשלום העתידי,
+// שבו התמונות יעברו דרך הענן של עוזי. אסור למחוק או לשנות אותן.
 const CLOUD_NAME = 'dufzgvkzi';
 const UPLOAD_PRESET = 'snaptogether';
 
-async function uploadToCloudinary(dataURL, eventCode, uploaderName, meta){
+// ── ענן Cloudinary של בעל האירוע ─────────────────────────────
+// cloud name ו-upload preset אינם סודות; לעולם לא נשמר API secret.
+let _testedCloudKey='';
+function cloudFieldsChanged(){_testedCloudKey='';}
+function readCloudFields(prefix){
+  const val=id=>{const el=document.getElementById(id);return el?el.value.trim():'';};
+  return {
+    provider:'cloudinary',
+    cloudName:val(prefix+'-cloud-name'),
+    uploadPreset:val(prefix+'-upload-preset'),
+    folder:val(prefix+'-cloud-folder')||'momenpix'
+  };
+}
+function validateCloudStorage(st){
+  if(!st||!st.cloudName)return 'חסר שם הענן (Cloud name). אפשר למצוא אותו במסך הראשי של Cloudinary.';
+  if(!/^[a-z0-9][a-z0-9_-]*$/i.test(st.cloudName))return 'שם הענן לא נראה תקין — זו מילה קצרה באנגלית, בלי רווחים.';
+  if(!st.uploadPreset)return 'חסר שם הרשאת ההעלאה (Upload preset). יוצרים אותה בהגדרות Cloudinary, עם Unsigned.';
+  if(!/^[a-z0-9][a-z0-9_-]*$/i.test(st.uploadPreset))return 'שם הרשאת ההעלאה לא נראה תקין — באנגלית, בלי רווחים.';
+  if(st.folder&&!/^[a-z0-9][a-z0-9_\-/]*$/i.test(st.folder))return 'שם התיקייה צריך להיות באנגלית, בלי רווחים. למשל: momenpix-wedding';
+  if(st.folder&&st.folder.includes('..'))return 'שם התיקייה לא תקין.';
+  return '';
+}
+function cloudKey(st){return st?[st.cloudName,st.uploadPreset,st.folder||''].join('|'):'';}
+function isCloudTested(st){return !!st&&_testedCloudKey===cloudKey(st);}
+function markCloudTested(st){_testedCloudKey=cloudKey(st);}
+function showCloudStatus(prefix,msg,ok){
+  const el=document.getElementById(prefix+'-cloud-status');
+  if(!el)return;
+  if(!msg){el.style.display='none';el.textContent='';return;}
+  el.style.display='flex';
+  el.className='note '+(ok===true?'note-neon':ok===false?'note-warn':'');
+  el.textContent=msg;
+}
+async function testCloudFromCreate(){await testCloudFromForm('c');}
+async function testCloudFromEdit(){await testCloudFromForm('ed');}
+async function testCloudFromForm(prefix){
+  const st=readCloudFields(prefix);
+  const err=validateCloudStorage(st);
+  if(err){showCloudStatus(prefix,err,false);return;}
+  const btn=document.getElementById(prefix+'-cloud-test-btn');
+  if(btn)btn.disabled=true;
+  showCloudStatus(prefix,'⏳ בודק חיבור לענן שלך...',null);
+  const res=await testCloudinaryConnection(st);
+  if(btn)btn.disabled=false;
+  if(res.ok){markCloudTested(st);showCloudStatus(prefix,'✓ החיבור לענן שלך עובד! התמונות יעלו לתיקייה '+(st.folder||'momenpix')+' בענן שלך.',true);}
+  else showCloudStatus(prefix,res.error,false);
+}
+// בדיקת חיבור אמיתית: מעלה תמונת בדיקה זעירה לענן של בעל האירוע.
+async function testCloudinaryConnection(st){
+  try{
+    const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+    const bin=atob(png);const u8=new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+    const formData=new FormData();
+    formData.append('file',new Blob([u8],{type:'image/png'}),'momenpix-connection-test.png');
+    formData.append('upload_preset',st.uploadPreset);
+    formData.append('folder',(st.folder||'momenpix')+'/_momenpix-test');
+    formData.append('context','source=momenpix-connection-test');
+    const response=await fetch('https://api.cloudinary.com/v1_1/'+encodeURIComponent(st.cloudName)+'/image/upload',{method:'POST',body:formData});
+    if(response.ok)return {ok:true};
+    let detail='';
+    try{const d=await response.json();detail=(d&&d.error&&d.error.message)||'';}catch(e){}
+    if(response.status===404||/cloud/i.test(detail))return {ok:false,error:'לא נמצא ענן בשם הזה. בדוק את שם הענן (Cloud name) במסך הראשי של Cloudinary.'};
+    if(/preset/i.test(detail))return {ok:false,error:'הרשאת ההעלאה לא נמצאה או שאינה Unsigned. בדוק בהגדרות Cloudinary > Upload שההרשאה קיימת ושהיא Unsigned.'};
+    if(response.status===401||response.status===403)return {ok:false,error:'Cloudinary סירב להעלאה. כנראה שהרשאת ההעלאה אינה Unsigned — שנה אותה ל-Unsigned ונסה שוב.'};
+    return {ok:false,error:'החיבור לענן נכשל ('+response.status+'). בדוק את הפרטים ונסה שוב.'};
+  }catch(e){
+    return {ok:false,error:'אין חיבור לאינטרנט או שהבדיקה נחסמה. בדוק קליטה ונסה שוב.'};
+  }
+}
+// מחזיר את הגדרת הענן לאירוע: של בעל האירוע אם קיימת, אחרת ברירת המחדל.
+function resolveEventStorage(eventCode,explicitStorage){
+  if(explicitStorage&&explicitStorage.provider==='cloudinary'&&explicitStorage.cloudName&&explicitStorage.uploadPreset)return explicitStorage;
+  if(S.ev&&S.ev.storage&&(!eventCode||S.ev.code===eventCode))return S.ev.storage;
+  if(eventCode&&typeof DB!=='undefined'&&DB.events){
+    const ev=DB.events.find(e=>e.code===eventCode);
+    if(ev&&ev.storage)return ev.storage;
+  }
+  return null;
+}
+
+
+async function uploadToCloudinary(dataURL, eventCode, uploaderName, meta, explicitStorage){
   try{
     // המרת dataURL ל-blob בצורה תואמת iOS/Safari
     let blob;
@@ -2530,15 +2696,19 @@ async function uploadToCloudinary(dataURL, eventCode, uploaderName, meta){
     }
     if(!blob||blob.size===0) return null;
 
+    const storage=resolveEventStorage(eventCode,explicitStorage);
     const formData=new FormData();
     formData.append('file',blob,'photo.jpg');
-    formData.append('upload_preset',UPLOAD_PRESET);
+    formData.append('upload_preset',storage?storage.uploadPreset:UPLOAD_PRESET);
 
-    // מבנה תיקיות: momenpix / שם_אירוע / תאריך / שם_מצלם
+    // מבנה תיקיות: בענן בעל האירוע — התיקייה שבחר / שם_מצלם.
+    // בענן ברירת המחדל — momenpix / שם_אירוע / תאריך / שם_מצלם
     const eventName=(S.ev.name||eventCode||'אירוע').replace(/[^a-zA-Zא-ת0-9\s]/g,'').replace(/\s+/g,'_').substring(0,30);
     const eventDate=(S.ev.date||new Date().toISOString().split('T')[0]);
     const photographer=(uploaderName||'אורח').replace(/[^a-zA-Zא-ת0-9\s]/g,'').replace(/\s+/g,'_').substring(0,20);
-    const folderName=`momenpix/${eventName}/${eventDate}/${photographer}`;
+    const folderName=storage
+      ? ((storage.folder||'momenpix')+'/'+photographer)
+      : `momenpix/${eventName}/${eventDate}/${photographer}`;
     formData.append('folder',folderName);
 
     // metadata כ-context ב-Cloudinary
@@ -2554,7 +2724,7 @@ async function uploadToCloudinary(dataURL, eventCode, uploaderName, meta){
     ].join('|');
     formData.append('context',contextStr);
 
-    const response=await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`,{method:'POST',body:formData});
+    const response=await fetch(`https://api.cloudinary.com/v1_1/${storage?storage.cloudName:CLOUD_NAME}/image/upload`,{method:'POST',body:formData});
     if(response.ok){
       const data=await response.json();
       return {url:data.secure_url, uploadedAt};
@@ -2563,15 +2733,16 @@ async function uploadToCloudinary(dataURL, eventCode, uploaderName, meta){
   }catch(e){console.error('Upload error:',e);return null;}
 }
 
-async function uploadVideoToCloudinary(blob, eventCode, ext){
+async function uploadVideoToCloudinary(blob, eventCode, ext, explicitStorage){
   try{
+    const storage=resolveEventStorage(eventCode,explicitStorage);
     const filename='video.'+(ext||'webm');
     const formData=new FormData();
     formData.append('file',blob,filename);
-    formData.append('upload_preset',UPLOAD_PRESET);
-    formData.append('folder','events/'+eventCode);
+    formData.append('upload_preset',storage?storage.uploadPreset:UPLOAD_PRESET);
+    formData.append('folder',storage?(storage.folder||'momenpix'):'events/'+eventCode);
     formData.append('resource_type','video');
-    const response=await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/video/upload`,{method:'POST',body:formData});
+    const response=await fetch(`https://api.cloudinary.com/v1_1/${storage?storage.cloudName:CLOUD_NAME}/video/upload`,{method:'POST',body:formData});
     if(response.ok){const data=await response.json();return data.secure_url;}
     return null;
   }catch(e){return null;}
@@ -4557,6 +4728,7 @@ function hydrateEvFromFirestore(code){
       originalEndTime:   fbEv.originalEndTime   || fbEv.endTime    || '',
       // M-05: Build identity and timezone
       timezone:          fbEv.timezone          || 'Asia/Jerusalem',
+      storage:           fbEv.storage           || null,
       createdWithVersion:fbEv.createdWithVersion || '',
     };
     // Update local cache
@@ -5191,7 +5363,7 @@ async function uploadPhoto(dataURL,meta){
   addPhotoToEvent(photoObj);
   updCamUI();
 
-  const queueItem={dataURL,ts:capturedAt,uploaderName,uploaderId,deviceId,eventCode,source,capturedAt};
+  const queueItem={dataURL,ts:capturedAt,uploaderName,uploaderId,deviceId,eventCode,source,capturedAt,storage:(S.ev&&S.ev.code===eventCode)?(S.ev.storage||null):resolveEventStorage(eventCode)};
   uploadQueue.push(queueItem);
   saveQueueToIDB(queueItem);
 
@@ -5212,8 +5384,14 @@ async function processUploadQueue(){
     // נסה להעלות — עד 3 פעמים
     let cloudURL = null;
     let uploadedAt = null;
+    // פריט ישן בתור בלי הגדרת ענן: נסה למצוא את ענן האירוע מ-Firestore,
+    // כדי שהעלאה חוזרת לא תיפול לענן ברירת המחדל בטעות.
+    let itemStorage=item.storage||resolveEventStorage(item.eventCode);
+    if(!itemStorage&&item.eventCode&&!(S.ev&&S.ev.code===item.eventCode)){
+      try{const fbEv=await fbGetEvent(item.eventCode);if(fbEv&&fbEv.storage)itemStorage=fbEv.storage;}catch(e){}
+    }
     for(let attempt = 0; attempt < 3; attempt++){
-      const result = await uploadToCloudinary(item.dataURL, item.eventCode||S.ev.code||'test', item.uploaderName, item);
+      const result = await uploadToCloudinary(item.dataURL, item.eventCode||S.ev.code||'test', item.uploaderName, item, itemStorage);
       if(result && result.url){cloudURL=result.url;uploadedAt=result.uploadedAt;break;}
       await new Promise(r => setTimeout(r, 1500));
     }
@@ -5296,7 +5474,7 @@ function toggleRec(){
           S.photos++;updCamUI();
           toast('✓ סרטון נשמר!');
           const ext=mType.includes('mp4')?'mp4':'webm';
-          uploadVideoToCloudinary(blob,S.ev.code||'test',ext).then(cloudURL=>{
+          uploadVideoToCloudinary(blob,S.ev.code||'test',ext,S.ev.storage||null).then(cloudURL=>{
             if(cloudURL)updatePhotoCloudUrl(S.ev.code,ts,cloudURL);
           });
         };
@@ -5690,9 +5868,16 @@ function updCamUI(){
   const storUsedMB=Math.round(S.photos*7.5);
   const storPct=Math.min(storUsedMB/storLimitMB*100,100);
 
+  // פיילוט בענן בעל האירוע: אין חסימת אחסון ואין אזהרות נפח —
+  // הנפח הוא של בעל האירוע, לא חבילה שלנו. החסימה נשמרת בהמתנה למודל התשלום.
+  const pilotUnlimited=isOwnerCloudPilot();
+  if(pilotUnlimited){
+    const sh=document.getElementById('shutterEl');
+    if(sh){sh.style.opacity='';sh.style.pointerEvents='';}
+  }
   // אזהרות אחסון — Admin/Founder לא נחסמים
   // S2: deduplicate — only warn once per threshold per session (_storWarnedPct)
-  if(storPct>=100){
+  if(!pilotUnlimited&&storPct>=100){
     if(isAdminSession()){
       toast('⚠ אחסון מלא — Admin ממשיך ללא הגבלה');
     } else {
@@ -5700,10 +5885,10 @@ function updCamUI(){
       document.getElementById('shutterEl').style.opacity='0.3';
       document.getElementById('shutterEl').style.pointerEvents='none';
     }
-  } else if(storPct>=95&&_storWarnedPct<95){
+  } else if(!pilotUnlimited&&storPct>=95&&_storWarnedPct<95){
     _storWarnedPct=95;
     toast('⚠ נותר פחות מ-5% אחסון!');
-  } else if(storPct>=80&&_storWarnedPct<80){
+  } else if(!pilotUnlimited&&storPct>=80&&_storWarnedPct<80){
     _storWarnedPct=80;
     toast('⚠ 80% מהאחסון בשימוש');
   }
