@@ -5,6 +5,7 @@
  * רץ מול baseURL מהקונפיג (מקומי ב-CI/מקומי, לא כתובת פרוסה קשיחה).
  */
 const { test, expect } = require('@playwright/test');
+const { stubRoutes } = require('../../mocks/app-stubs');
 
 const FIREBASE_STUB = `
 window.__savedDocs=[]; window.__authCalls=[]; window.__resetMode='ok';
@@ -27,7 +28,7 @@ window.__eventDoc=null; window.__photosDocs=[];
     add:function(data){window.__savedDocs.push({collection:name,id:'auto-id',data:JSON.parse(JSON.stringify(data||{}))});return Promise.resolve({id:'auto-id'});},
     where:function(){return q;},orderBy:function(){return q;},limit:function(){return q;},
     get:function(){
-      var docs=(name.indexOf('/photos')>=0?window.__photosDocs:[]).map(function(d){return{data:function(){return JSON.parse(JSON.stringify(d));}};});
+      var docs=(name.indexOf('/photos')>=0?window.__photosDocs:[]).map(function(d,i){return{id:d.id||('doc-'+i),ref:makeDoc(name,d.id||('doc-'+i)),data:function(){return JSON.parse(JSON.stringify(d));}};});
       return Promise.resolve({docs:docs,empty:!docs.length,forEach:function(cb){docs.forEach(cb);}});
     },
     onSnapshot:function(cb){return function(){};}
@@ -50,7 +51,8 @@ window.__eventDoc=null; window.__photosDocs=[];
     signOut:function(){authStub.currentUser=null;window.__authCalls.push(['signOut']);return Promise.resolve();}
   };
   window.firebase={initializeApp:function(){return{};},
-    firestore:function(){return{collection:makeCollection};},
+    firestore:function(){return{collection:makeCollection,
+      batch:function(){var ops=[];return{delete:function(r){ops.push(r);},commit:function(){window.__savedDocs.push({batchDeleted:ops.length});return Promise.resolve();}};}};},
     auth:function(){return authStub;}};
   window.firebase.auth.EmailAuthProvider={credential:function(e,p){return{email:e};}};
   window.firebase.firestore.FieldValue={serverTimestamp:function(){return Date.now();},
@@ -99,7 +101,7 @@ async function seedOwnerEvent(page) {
     S.isGuest = false;
     S.ev = { code: 'STSIM1', name: 'אירוע סימולציה', type: 'חתונה', date: '2027-01-15',
       startTime: '19:00', endTime: '23:00', owner1Name: 'בעל אירוע', owner1Phone: '050-0000000',
-      paid: true, free: false, freePlan: true, usedGB: 0, scenarios: [],
+      ownerId: 'sim-owner', paid: true, pilot: true, free: false, freePlan: true, usedGB: 0, scenarios: [],
       storage: { provider: 'cloudinary', cloudName: 'owner-cloud', uploadPreset: 'owner-preset', folder: 'sim-event' } };
     DB.currentUser = { name: 'Sim Owner', email: 'owner@sim.test', uid: 'sim-owner', role: 'owner' };
     if (!DB.events.find(e => e.code === 'STSIM1')) DB.events.push({ ...S.ev });
@@ -141,7 +143,7 @@ test('FC-01: מלאי מלא — לכל כפתור יש מטפל קיים, לכ�
     return { items, filled, fillFailed,
       screens: [...document.querySelectorAll('.screen')].map(s => s.id) };
   });
-  expect(report.screens.length).toBeGreaterThanOrEqual(24);
+  expect(report.screens.length).toBeGreaterThanOrEqual(23); // הדשבורד נפרד, לא מסך באפליקציה
   expect(report.items.length).toBeGreaterThanOrEqual(170);
   const broken = report.items.filter(i => i.fn && i.fnExists === false);
   expect(broken, 'מטפלים חסרים: ' + JSON.stringify(broken)).toEqual([]);
@@ -156,7 +158,7 @@ test('FC-02: שכחתי סיסמה — שולח מייל איפוס אמיתי �
   await openApp(page);
   await page.evaluate(() => nav('login'));
   await page.fill('#l-email', 'owner@sim.test');
-  await page.getByRole('button', { name: 'שכחתי סיסמה' }).click();
+  await page.locator('#s-login').getByRole('button', { name: 'שכחתי סיסמה' }).click();
   await expect(page.locator('#forgot-section')).toBeVisible();
   await expect(page.locator('#fp-email')).toHaveValue('owner@sim.test');
   await expect(page.locator('#fp-newpass')).toHaveCount(0);
@@ -229,7 +231,7 @@ test('FC-05: כפתורי בית וניווט לכל המסכים בלי שגי�
   await expect(page.locator('#s-home')).toHaveClass(/active/);
   const screens = ['login', 'register', 'guest', 'manager_entry', 'create', 'package', 'ai_package',
     'payment', 'cloud', 'share', 'edit_event', 'scenarios', 'gallery', 'filter', 'live', 'album',
-    'clip', 'storage', 'download', 'welcome', 'manager_dashboard', 'admin', 'home'];
+    'clip', 'storage', 'download', 'welcome', 'manager_dashboard', 'home'];
   for (const s of screens) {
     await page.evaluate(x => { S.isGuest = false; nav(x); }, s);
     await expect(page.locator('#s-' + s), 'מסך ' + s).toHaveClass(/active/);
@@ -313,7 +315,7 @@ test('FC-09: כניסת אורח עם קוד שגוי ותקין; כניסת מ�
   await page.evaluate(() => enterEvent());
   await page.waitForTimeout(800);
   const cur = await page.evaluate(() => S.cur);
-  expect(['welcome', 'camera', 'gallery']).toContain(cur);
+  expect(['welcome', 'camera', 'gallery', 'share']).toContain(cur); // בעלים שנכנס בקוד מנותב לשיתוף, לא נלכד כאורח
 });
 
 // ── מצלמה: כפתורי הגדרות ─────────────────────────────────────────────────────
@@ -332,25 +334,41 @@ test('FC-10: כפתורי מצלמה — מצב, פלאש, גריד, טיימר,
   expect(bad).toEqual([]);
 });
 
-// ── אדמין ────────────────────────────────────────────────────────────────────
-test('FC-11: אדמין — כניסה שגויה ותקינה, כל הלשוניות', async ({ page }) => {
+// ── דשבורד נפרד ─────────────────────────────────────────────────────────────
+test('FC-11: אין דשבורד באפליקציה; בדף הנפרד כל הלשוניות עובדות למנהל מאומת', async ({ page }) => {
   await openApp(page, './?screen=admin');
-  await page.waitForTimeout(400);
-  await expect(page.locator('#s-admin')).toHaveClass(/active/);
-  const tabs = await page.evaluate(() => {
-    const names = ['events', 'clients', 'revenue', 'storage', 'alerts', 'reports', 'settings'];
+  const publicReport = await page.evaluate(() => ({
+    hasDashboard: !!document.getElementById('s-admin'),
+    textHint: /דשבורד|מנהל מערכת/.test(document.body.textContent),
+    cur: S.cur,
+  }));
+  expect(publicReport).toEqual({ hasDashboard: false, textHint: false, cur: 'home' });
+  await stubRoutes(page);
+  await page.goto('./admin.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => typeof window.admTab === 'function');
+  const tabs = await page.evaluate(async () => {
+    mpCurrentUser = { uid: 'admin1', isAnonymous: false, email: 'admin@sim.test' };
+    window.__store = { 'admins/admin1': { active: true } };
+    const verified = await verifyAdminAccess(mpCurrentUser);
+    if (verified) activateAdminSession();
+    document.getElementById('adm-login-view').style.display = 'none';
+    document.getElementById('adm-dash').style.display = 'flex';
+    const names = ['events', 'clients', 'revenue', 'storage', 'alerts', 'reports', 'settings', 'links'];
     const out = {};
-    names.forEach(t => { try { admTab(t, null); out[t] = 'ok'; } catch (e) { out[t] = 'err:' + e.message; } });
+    for (const t of names) {
+      try { await admTab(t, null); out[t] = document.getElementById('adm-body').textContent.length > 0 ? 'ok' : 'empty'; }
+      catch (e) { out[t] = 'err:' + e.message; }
+    }
     return out;
   });
   expect(Object.values(tabs).filter(v => v !== 'ok')).toEqual([]);
 });
 
 // ── admin.html ───────────────────────────────────────────────────────────────
-test('FC-12: admin.html — מסך נעילה, שדה סיסמה וכפתורים קיימים עם מטפלים', async ({ page }) => {
+test('FC-12: admin.html — דשבורד נפרד, כפתורים עם מטפלים', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(String(e.message || e)));
-  await page.route(/fonts\.googleapis\.com|fonts\.gstatic\.com/, r => r.fulfill({ status: 200, contentType: 'text/css', body: '' }));
+  await stubRoutes(page);
   await page.goto('./admin.html', { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(500);
   const report = await page.evaluate(() => {
@@ -361,7 +379,7 @@ test('FC-12: admin.html — מסך נעילה, שדה סיסמה וכפתורי�
     });
     return { items, hasPass: !!document.getElementById('lock-pass') };
   });
-  expect(report.hasPass).toBe(true);
+  expect(report.hasPass).toBe(false); // אין סיסמת נעילה מקומית — כניסת Firebase בדף הנפרד
   expect(report.items.filter(i => i.fn && i.fnExists === false)).toEqual([]);
   expect(errors).toEqual([]);
 });

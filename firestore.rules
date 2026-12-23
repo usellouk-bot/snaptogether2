@@ -1,6 +1,16 @@
-// MomenPix — Firestore Security Rules v2
-// Event Manager Phase 1 | June 2026
+// MomenPix — Firestore Security Rules v3 (אבטחה, דצמבר 2026)
 // Deploy: Firebase Console → Firestore → Rules → Publish
+// לפני פרסום: ליצור מסמך admins/{uid של עוזי} (או custom claim admin:true),
+// אחרת מסך מנהל המערכת ייחסם. אורחים/בעלי אירוע בפיילוט לא מושפעים.
+//
+// עקרונות:
+// - אדמין = custom claim admin:true או מסמך admins/{uid}. שום דגל בדפדפן לא קובע.
+// - אירועים: אין רשימה למשתמש רגיל/אנונימי; קריאת מסמך ספציפי למאומת עם קוד.
+// - תמונות: בעלים/מנהל/אדמין רואים הכול; אורח רק את שלו (uploaderUid);
+//   הקרנה באולם: רשימה מותרת רק כשהבעלים הפעיל הקרנה (projectionActive=true).
+//   פשרה מתועדת: מי שמחזיק את קוד האירוע בזמן שההקרנה פעילה יכול לרשום את
+//   תמונות האירוע — בדיוק כמו מסך האולם עצמו. כשההקרנה כבויה/נותקה, החשיפה נסגרת.
+// - פיילוט חינמי: אירוע pilot=true פעיל בלי paid. לקוח לא יכול לסמן paid/adminCreated.
 
 rules_version = '2';
 service cloud.firestore {
@@ -11,23 +21,38 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // ── Helper: is current user active manager of this event ──
+    // ── Helpers ───────────────────────────────────────────────
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isNonAnonymous() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+    // אדמין אמיתי: claim מהשרת או מסמך admins/{uid} (נכתב רק מהקונסול/שרת)
+    function isAdmin() {
+      return request.auth != null
+        && (('admin' in request.auth.token && request.auth.token.admin == true)
+            || (exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+                && get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('active', true) == true));
+    }
+    function eventData(eventCode) {
+      return get(/databases/$(database)/documents/events/$(eventCode)).data;
+    }
+    function isOwner(eventCode) {
+      return request.auth != null
+        && eventData(eventCode).ownerId == request.auth.uid;
+    }
     function isActiveManager(eventCode) {
       return request.auth != null
         && exists(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid))
         && get(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid)).data.active == true;
     }
-
-    // ── Helper: is current user event owner ───────────────────
-    function isOwner(eventCode) {
-      return request.auth != null
-        && get(/databases/$(database)/documents/events/$(eventCode)).data.ownerId == request.auth.uid;
+    function projectionOpen(eventCode) {
+      return eventData(eventCode).get('projectionActive', false) == true
+        && eventData(eventCode).get('projectionEnded', false) != true;
     }
-
-    // ── Helper: owner Cloudinary storage shape ────────────────
-    // storage is optional (legacy events use the default cloud).
-    // When present it must be exactly the owner-cloud fields —
-    // cloud name + unsigned preset are not secrets; no API secret.
+    // storage של ענן בעל האירוע — צורה מדויקת, בלי סודות
     function validStorage(data) {
       return !('storage' in data)
         || data.storage == null
@@ -44,128 +69,338 @@ service cloud.firestore {
                 || (data.storage.folder is string
                     && data.storage.folder.size() <= 200)));
     }
-
-    // ── Helper: is non-anonymous user ─────────────────────────
-    function isNonAnonymous() {
-      return request.auth != null
-        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    // שדה בוליאני לא-אמיתי ביצירה (חסר או false)
+    function notTrue(data, field) {
+      return !(field in data) || data[field] == false;
+    }
+    function unchanged(field) {
+      return request.resource.data.get(field, null) == resource.data.get(field, null);
+    }
+    // בוליאני: חסר נחשב false (אירועים ישנים בלי השדה)
+    function unchangedBool(field) {
+      return request.resource.data.get(field, false) == resource.data.get(field, false);
+    }
+    // מכסה: אסור לשנות ערך קיים; מילוי ראשון לאירוע ישן בלי השדה מותר
+    function unchangedOrAbsent(field) {
+      return !(field in resource.data) || unchanged(field);
+    }
+    function validEventFields(data) {
+      return data.keys().hasOnly([
+        'code','name','date','startTime','endTime','type','owner1','owner2',
+        'welcomeText','welcomeMediaUrl','welcomeMediaType','cameras','storageGB',
+        'camPrice','storPrice','free','usedGB','guests','createdAt','ownerId',
+        'ownerName','createdByAdmin','originalDate','originalStartTime',
+        'originalEndTime','originalStartMs','originalEndMs','startMs','endMs',
+        'timezone','storage','createdWithVersion','paid','adminCreated','pilot',
+        'freePlan','projectionActive','projectionEnded','projectionLayout',
+        'projectionScenarioFilter','scenarios','updatedAt','deleted','photoLimit',
+        'paidAmount','aiAlbum','aiClip','aiInterest','cloud'])
+        && (!('name' in data) || (data.name is string && data.name.size() <= 200))
+        && (!('welcomeText' in data) || (data.welcomeText is string && data.welcomeText.size() <= 2000))
+        && (!('welcomeMediaUrl' in data) || data.welcomeMediaUrl == null
+            || (data.welcomeMediaUrl is string
+                && data.welcomeMediaUrl.matches('https://res[.]cloudinary[.]com/.+')
+                && data.welcomeMediaUrl.size() <= 2048))
+        && (!('welcomeMediaType' in data) || data.welcomeMediaType in ['image','video'])
+        && (!('scenarios' in data) || (data.scenarios is list && data.scenarios.size() <= 2));
+    }
+    function uploadWindowOpen(eventCode) {
+      return isOwner(eventCode) || isActiveManager(eventCode) || isAdmin()
+        || !(eventData(eventCode).get('startMs', null) is number)
+        || !(eventData(eventCode).get('endMs', null) is number)
+        || (request.time >= timestamp.value(int(eventData(eventCode).startMs) - 7200000)
+            && request.time <= timestamp.value(int(eventData(eventCode).endMs) + 604800000));
+    }
+    function managerTimeWithinBuffer() {
+      return !(resource.data.get('originalStartMs', null) is number)
+        || !(resource.data.get('originalEndMs', null) is number)
+        || !(request.resource.data.get('startMs', null) is number)
+        || !(request.resource.data.get('endMs', null) is number)
+        || (request.resource.data.startMs >= resource.data.originalStartMs - 7200000
+            && request.resource.data.startMs <= resource.data.originalStartMs + 7200000
+            && request.resource.data.endMs >= resource.data.originalEndMs - 7200000
+            && request.resource.data.endMs <= resource.data.originalEndMs + 7200000);
     }
 
-    // ── Events collection ──────────────────────────────────────
+    // ── Admins (נכתב רק מהקונסול/שרת) ────────────────────────
+    match /admins/{uid} {
+      // כל משתמש יכול לבדוק רק את המסמך של עצמו; אדמין רואה הכול
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // רשימת האירועים שאני מנהל בהם במסך הבית: רק רשומות המנהל של עצמי.
+    match /{path=**}/managers/{uid} {
+      allow list: if isNonAnonymous()
+                  && request.auth.uid == uid
+                  && resource.data.uid == request.auth.uid
+                  && resource.data.active == true;
+    }
+
+    // ── Events ────────────────────────────────────────────────
     match /events/{eventCode} {
 
-      // Read: any authenticated user (guest anonymous, owner, manager, admin)
-      allow read: if request.auth != null;
+      // קריאת אירוע ספציפי: מאומת עם קוד (אורח אנונימי / בעלים / מנהל / אדמין)
+      allow get: if isSignedIn();
+      // רשימה: אדמין הכול; בעלים רק את שלו (שאילתה עם ownerId == uid)
+      allow list: if isAdmin()
+                  || (isNonAnonymous() && resource.data.ownerId == request.auth.uid);
 
-      // Create: non-anonymous, ownerId must match uid
+      // יצירה: בעלים רשום בלבד. פיילוט חינמי מסומן pilot, לא paid.
+      // paid/adminCreated/createdByAdmin מהלקוח — רק לאדמין מאומת.
       allow create: if isNonAnonymous()
-                    && request.resource.data.ownerId == request.auth.uid
-                    && validStorage(request.resource.data);
+                    && validEventFields(request.resource.data)
+                    && (request.resource.data.ownerId == request.auth.uid || isAdmin())
+                    && request.resource.data.get('code', eventCode) == eventCode
+                    && validStorage(request.resource.data)
+                    && (isAdmin()
+                        || (notTrue(request.resource.data, 'paid')
+                            && notTrue(request.resource.data, 'adminCreated')
+                            && notTrue(request.resource.data, 'createdByAdmin')
+                            // מכסות פיילוט בלבד מהלקוח; חבילות בתשלום ייקבעו בשרת בעתיד
+                            && request.resource.data.get('cameras', 5) <= 15
+                            && request.resource.data.get('storageGB', 5) <= 25
+                            && request.resource.data.get('photoLimit', 0) <= 50));
 
-      // Update — Owner: can update any field except paid cannot go false→true (payment only)
-      // Manager: can only update date/startTime/endTime (operational fields)
-      allow update: if request.auth != null
-                    && (
-                      // Owner updates — paid field cannot be changed by client
-                      (request.auth.uid == resource.data.ownerId
-                       && request.resource.data.paid == resource.data.paid
-                       && validStorage(request.resource.data))
-                      ||
-                      // Manager updates — ONLY date/startTime/endTime allowed
-                      (isActiveManager(eventCode)
-                       && request.resource.data.diff(resource.data).affectedKeys()
-                          .hasOnly(['date','startTime','endTime','updatedAt']))
-                    );
+      // עדכון:
+      // - אדמין: הכול
+      // - בעלים: הכול חוץ מ-paid/adminCreated/createdByAdmin/ownerId/מכסות/סימון פיילוט
+      // - מנהל: רק זמנים והגדרות הקרנה תפעוליות
+      allow update: if isAdmin() && validStorage(request.resource.data)
+                    || (isSignedIn()
+                        && request.auth.uid == resource.data.ownerId
+                        && validEventFields(request.resource.data)
+                        && unchanged('code')
+                        && unchangedBool('deleted')
+                        && unchangedBool('aiAlbum')
+                        && unchangedBool('aiClip')
+                        && unchangedOrAbsent('paidAmount')
+                        && unchangedBool('paid')
+                        && unchangedBool('adminCreated')
+                        && unchangedBool('createdByAdmin')
+                        && unchanged('ownerId')
+                        && unchangedOrAbsent('cameras')
+                        && unchangedOrAbsent('storageGB')
+                        && unchangedOrAbsent('camPrice')
+                        && unchangedOrAbsent('storPrice')
+                        && unchangedOrAbsent('photoLimit')
+                        && unchangedBool('pilot')
+                        && validStorage(request.resource.data))
+                    || (isActiveManager(eventCode)
+                        && managerTimeWithinBuffer()
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                           .hasOnly(['date','startTime','endTime','startMs','endMs','updatedAt',
+                                     'projectionLayout','projectionScenarioFilter',
+                                     'projectionActive','projectionEnded']));
 
-      // Delete: owner only
-      allow delete: if request.auth != null
-                    && request.auth.uid == resource.data.ownerId;
+      allow delete: if isAdmin()
+                    || (isSignedIn() && request.auth.uid == resource.data.ownerId);
 
-      // ── Managers subcollection ─────────────────────────────
+      // ── Managers ────────────────────────────────────────────
       match /managers/{uid} {
-        // Manager can read own record (for resolveManagerRole)
-        allow read: if request.auth != null
-                    && request.auth.uid == uid;
-
-        // Owner can read all managers for their event
-        allow read: if isOwner(eventCode);
-
-        // Owner creates/updates manager records
-        allow create, update, delete: if isOwner(eventCode);
+        allow get: if isSignedIn()
+                   && (request.auth.uid == uid || isOwner(eventCode) || isAdmin());
+        allow list: if isOwner(eventCode) || isAdmin();
+        // בעלים/אדמין יוצרים ישירות; מוזמן יוצר את עצמו רק כחלק מטעינת
+        // הזמנה תקפה באותה טרנזקציה (getAfter רואה את ההזמנה אחרי הטעינה).
+        allow create: if isOwner(eventCode) || isAdmin()
+                      || (isNonAnonymous()
+                          && request.auth.uid == uid
+                          && request.resource.data.uid == uid
+                          && request.resource.data.active == true
+                          && request.resource.data.eventCode == eventCode
+                          && request.resource.data.keys().hasOnly(
+                               ['uid','email','name','active','eventCode','assignedBy','claimedAt','inviteCode'])
+                          && request.resource.data.inviteCode is string
+                          && existsAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode))
+                          && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode)).data.claimed == true
+                          && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode)).data.claimedBy == uid);
+        allow update: if isOwner(eventCode) || isAdmin()
+                      || (isNonAnonymous()
+                          && request.auth.uid == uid
+                          && resource.data.active == false
+                          && request.resource.data.active == true
+                          && request.resource.data.uid == uid
+                          && request.resource.data.eventCode == eventCode
+                          && request.resource.data.keys().hasOnly(
+                               ['uid','email','name','active','eventCode','assignedBy','claimedAt','inviteCode','revokedAt'])
+                          && request.resource.data.inviteCode is string
+                          && existsAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode))
+                          && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode)).data.claimed == true
+                          && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode)).data.claimedBy == uid);
+        allow delete: if isOwner(eventCode) || isAdmin();
       }
 
-      // ── Invites subcollection ──────────────────────────────
+      // ── Invites ─────────────────────────────────────────────
+      // מזהה המסמך הוא קוד ההזמנה הסודי מהקישור — אין רשימה, רק קריאת
+      // מסמך ספציפי למי שמחזיק את הקישור (או בעלים/אדמין).
       match /invites/{inviteId} {
-        // Any authenticated user can read (to check if already claimed)
-        allow read: if request.auth != null;
-
-        // Only owner can create invite
-        allow create: if isOwner(eventCode);
-
-        // Claim: only allowed if not yet claimed + claimedBy matches uid
-        allow update: if request.auth != null
+        allow get: if isNonAnonymous();
+        allow list: if isOwner(eventCode) || isAdmin();
+        allow create: if (isOwner(eventCode) || isAdmin())
+                      && request.resource.data.keys().hasOnly(
+                           ['code','eventCode','createdBy','createdAt','claimed','claimedBy','claimedAt','expiresAt'])
+                      && request.resource.data.eventCode == eventCode
+                      && request.resource.data.claimed == false
+                      && request.resource.data.code == inviteId
+                      && request.resource.data.createdBy == request.auth.uid
+                      // תפוגה כ-timestamp, עד 25 שעות — נאכף בשרת, לא רק במסך
+                      && request.resource.data.expiresAt is timestamp
+                      && request.resource.data.expiresAt > request.time
+                      && request.resource.data.expiresAt < request.time + duration.value(25, 'h');
+        // טעינה חד-פעמית: רק שדות הטעינה, claimedBy חייב להיות הטוען
+        allow update: if isNonAnonymous()
                       && resource.data.claimed == false
+                      && resource.data.expiresAt is timestamp
+                      && resource.data.expiresAt > request.time
                       && request.resource.data.claimed == true
                       && request.resource.data.claimedBy == request.auth.uid
-                      // Cannot change other fields during claim
                       && request.resource.data.diff(resource.data)
                          .affectedKeys().hasOnly(['claimed','claimedBy','claimedAt']);
-
-        // Owner can delete unused invites
-        allow delete: if isOwner(eventCode);
+        allow delete: if isOwner(eventCode) || isAdmin();
       }
 
-      // ── Photos subcollection ───────────────────────────────
+      // ── Photos ──────────────────────────────────────────────
       match /photos/{photoId} {
+        // קריאת תמונה ספציפית: בעלים/מנהל/אדמין או המעלה עצמו
+        allow get: if isSignedIn()
+                   && (resource.data.uploaderUid == request.auth.uid
+                       || isOwner(eventCode)
+                       || isActiveManager(eventCode)
+                       || isAdmin());
+        // רשימה: בעלים/מנהל/אדמין הכול; אורח רק שלו (שאילתה עם
+        // uploaderUid == uid); הקרנה פעילה באולם — כל התמונות (ראה פשרה למעלה)
+        allow list: if isSignedIn()
+                    && (resource.data.uploaderUid == request.auth.uid
+                        || isOwner(eventCode)
+                        || isActiveManager(eventCode)
+                        || isAdmin()
+                        || projectionOpen(eventCode));
 
-        // Read: any authenticated user who knows the event code
-        allow read: if request.auth != null;
+        // יצירה: ולידציית שדות בסיסית, uploaderUid תואם, אירוע פעיל
+        // (פיילוט / משולם / נוצר ע"י אדמין), URL https בלבד
+        allow create: if isSignedIn()
+                      && request.resource.data.uploaderUid == request.auth.uid
+                      && request.resource.data.keys().hasOnly(
+                           ['url','cloudUrl','uploaderName','uploaderUid','capturedAt',
+                            'uploadedAt','uploadedAtMs','type','scenarioId','scenarioName',
+                            'hiddenFromProjection','captureId','captureMethod','deviceType'])
+                      && request.resource.data.url is string
+                      && request.resource.data.url.matches('https://res[.]cloudinary[.]com/.+')
+                      && request.resource.data.url.size() <= 2048
+                      && (!('cloudUrl' in request.resource.data)
+                          || (request.resource.data.cloudUrl is string
+                              && request.resource.data.cloudUrl.matches('https://res[.]cloudinary[.]com/.+')
+                              && request.resource.data.cloudUrl.size() <= 2048))
+                      && (!('type' in request.resource.data)
+                          || request.resource.data.type in ['image','video'])
+                      && (!('uploaderName' in request.resource.data)
+                          || (request.resource.data.uploaderName is string
+                              && request.resource.data.uploaderName.size() <= 100))
+                      && (!('scenarioId' in request.resource.data)
+                          || (request.resource.data.scenarioId is string
+                              && request.resource.data.scenarioId.size() <= 100))
+                      && (!('scenarioName' in request.resource.data)
+                          || (request.resource.data.scenarioName is string
+                              && request.resource.data.scenarioName.size() <= 100))
+                      && (!('captureId' in request.resource.data)
+                          || (request.resource.data.captureId is string
+                              && request.resource.data.captureId.size() <= 80))
+                      && notTrue(request.resource.data, 'hiddenFromProjection')
+                      && (!('uploadedAtMs' in request.resource.data)
+                          || (request.resource.data.uploadedAtMs is number
+                              && request.resource.data.uploadedAtMs <= request.time.toMillis() + 3600000
+                              && request.resource.data.uploadedAtMs >= request.time.toMillis() - 2592000000))
+                      && eventData(eventCode).get('deleted', false) != true
+                      && uploadWindowOpen(eventCode)
+                      && (eventData(eventCode).get('pilot', false) == true
+                          || eventData(eventCode).get('paid', false) == true
+                          || eventData(eventCode).get('adminCreated', false) == true);
 
-        // Create: any authenticated user, uploaderUid must match
-        allow create: if request.auth != null
-                      && request.resource.data.uploaderUid == request.auth.uid;
+        // עדכון:
+        // - מעלה: רק curator_p0/רישום חוזר אידמפוטנטי (לא URL/בעלות/הסתרה)
+        // - מנהל: רק הסתרה מהקרנה
+        // - בעלים/אדמין: הכול
+        allow update: if isSignedIn()
+                      && ((request.auth.uid == resource.data.uploaderUid
+                           && request.resource.data.diff(resource.data).affectedKeys()
+                              .hasOnly(['curator_p0','uploadedAt','captureId'])
+                           && unchanged('uploaderUid')
+                           && unchanged('url')
+                           && unchanged('cloudUrl')
+                           && unchanged('capturedAt')
+                           && (!('captureId' in resource.data) || unchanged('captureId')))
+                          || (isActiveManager(eventCode)
+                              && request.resource.data.diff(resource.data).affectedKeys()
+                                 .hasOnly(['hiddenFromProjection','hiddenBy','hiddenAt','hiddenReason']))
+                          || isOwner(eventCode)
+                          || isAdmin());
 
-        // Update — two paths:
-        // 1. Uploader updates own photo metadata
-        // 2. Manager/Owner hides photo from projection (only allowed fields)
-        allow update: if request.auth != null
-                      && (
-                        // Uploader updates own photo
-                        request.auth.uid == resource.data.uploaderUid
-                        ||
-                        // Manager hides/unhides from projection only
-                        (isActiveManager(eventCode)
-                         && request.resource.data.diff(resource.data).affectedKeys()
-                            .hasOnly(['hiddenFromProjection','hiddenBy','hiddenAt','hiddenReason']))
-                        ||
-                        // Owner can update any photo field
-                        isOwner(eventCode)
-                      );
-
-        // Delete: owner only (not manager, not guest)
-        allow delete: if isOwner(eventCode);
+        // מחיקה: בעלים או אדמין בלבד — אורח לא מוחק תמונה של אחר (וגם לא את שלו מהשרת)
+        allow delete: if isOwner(eventCode) || isAdmin();
       }
 
-      // ── Audit Log subcollection ────────────────────────────
+      // ── Messages (צ׳אט אירוע) ───────────────────────────────
+      match /messages/{messageId} {
+        allow get, list: if isSignedIn();
+        allow create: if isSignedIn()
+                      && request.resource.data.keys().hasOnly(
+                           ['text','senderUid','senderName','senderRole','createdAtMs','createdAt'])
+                      && request.resource.data.senderUid == request.auth.uid
+                      && request.resource.data.text is string
+                      && request.resource.data.text.size() > 0
+                      && request.resource.data.text.size() <= 500
+                      && request.resource.data.senderName is string
+                      && request.resource.data.senderName.size() <= 100
+                      && request.resource.data.senderRole in ['owner','manager','guest','admin','registered','anonymous']
+                      && request.resource.data.createdAtMs is number
+                      && request.resource.data.createdAtMs <= request.time.toMillis() + 3600000
+                      && request.resource.data.createdAtMs >= request.time.toMillis() - 86400000
+                      && eventData(eventCode).get('deleted', false) != true;
+        allow update: if false;
+        allow delete: if isOwner(eventCode) || isActiveManager(eventCode) || isAdmin();
+      }
+
+      // ── Audit log ───────────────────────────────────────────
       match /auditLog/{logId} {
-        // Owner and Manager can read audit log
-        allow read: if isOwner(eventCode) || isActiveManager(eventCode);
-
-        // Owner and Manager can create audit log entries
-        allow create: if request.auth != null
-                      && (isOwner(eventCode) || isActiveManager(eventCode));
-
-        // No updates or deletes to audit log
+        allow get, list: if isOwner(eventCode) || isActiveManager(eventCode) || isAdmin();
+        allow create: if isSignedIn()
+                      && (isOwner(eventCode) || isActiveManager(eventCode) || isAdmin())
+                      && request.resource.data.keys().hasOnly(
+                           ['action','eventCode','userId','role','timestamp','details'])
+                      && request.resource.data.eventCode == eventCode
+                      && request.resource.data.action is string
+                      && request.resource.data.action.size() <= 80
+                      && request.resource.data.role in ['owner','manager','admin']
+                      && request.resource.data.userId == request.auth.uid;
         allow update, delete: if false;
       }
     }
 
-    // ── Users collection (self-service owner profiles) ─────────
+    // ── Users ─────────────────────────────────────────────────
     match /users/{uid} {
-      // Only non-anonymous authenticated users can read/write own record
-      allow read, write: if request.auth != null
-                         && request.auth.uid == uid
-                         && request.auth.token.firebase.sign_in_provider != 'anonymous';
+      allow get: if isNonAnonymous() && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      // משתמש כותב רק את עצמו, ולא יכול לקבוע לעצמו role=admin
+      allow create, update: if isNonAnonymous()
+                            && request.auth.uid == uid
+                            && request.resource.data.keys().hasOnly(
+                                 ['uid','fullName','name','email','phone','createdAt',
+                                  'lastLoginAt','role','eventsCreated'])
+                            && (!('role' in request.resource.data)
+                                || request.resource.data.role in ['owner','manager'])
+                            && (!('uid' in request.resource.data)
+                                || request.resource.data.uid == uid)
+                            && (!('email' in request.resource.data)
+                                || request.resource.data.email == request.auth.token.email)
+                            && (!('fullName' in request.resource.data)
+                                || (request.resource.data.fullName is string
+                                    && request.resource.data.fullName.size() <= 200))
+                            && (!('phone' in request.resource.data)
+                                || (request.resource.data.phone is string
+                                    && request.resource.data.phone.size() <= 40));
+      allow delete: if isAdmin();
     }
   }
 }

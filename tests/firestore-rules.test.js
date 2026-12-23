@@ -26,6 +26,8 @@ const ANON_UID     = 'anon-uid-789';
 const GUEST_UID    = 'guest-uid-abc';
 const MANAGER_UID  = 'manager-uid-def';
 const MANAGER2_UID = 'manager2-uid-ghi';
+const ADMIN_UID    = 'admin-uid-claim';
+const ADMIN_DOC_UID= 'admin-uid-doc';
 
 let testEnv;
 
@@ -48,23 +50,25 @@ beforeEach(async () => {
     const db = ctx.firestore();
     // Seed event
     await db.collection('events').doc('STTEST1').set({
-      code: 'STTEST1', paid: true, deleted: false,
+      code: 'STTEST1', paid: false, pilot: true, deleted: false,
       ownerId: OWNER_UID, date: '2026-06-14',
       startTime: '10:00', endTime: '23:00',
-      cameras: 5, storageGB: 5,
+      cameras: 5, storageGB: 5, projectionActive: false,
     });
+    // Seed admin-by-document (console-created in production)
+    await db.collection('admins').doc(ADMIN_DOC_UID).set({ active: true });
     // Seed active manager
     await db.collection('events').doc('STTEST1')
       .collection('managers').doc(MANAGER_UID).set({
         uid: MANAGER_UID, email: 'manager@test.com',
         name: 'Test Manager', active: true,
         assignedBy: OWNER_UID, claimedAt: new Date().toISOString(),
-        inviteCode: 'MGR-TESTCODE'
+        inviteCode: 'MGR-TESTCODE', eventCode: 'STTEST1'
       });
     // Seed a photo
     await db.collection('events').doc('STTEST1')
       .collection('photos').doc('photo-seed').set({
-        uploaderUid: GUEST_UID, url: 'https://x.com/p.jpg',
+        uploaderUid: GUEST_UID, url: 'https://res.cloudinary.com/sim/image/upload/p.jpg',
         hiddenFromProjection: false, capturedAt: new Date().toISOString()
       });
     // Seed unclaimed invite
@@ -73,7 +77,14 @@ beforeEach(async () => {
         code: 'MGR-UNCLAIMED', eventCode: 'STTEST1',
         createdBy: OWNER_UID, claimed: false,
         claimedBy: null, claimedAt: null,
-        expiresAt: new Date(Date.now()+86400000).toISOString()
+        expiresAt: new Date(Date.now()+86400000)
+      });
+    await db.collection('events').doc('STTEST1')
+      .collection('invites').doc('MGR-CLAIMME').set({
+        code: 'MGR-CLAIMME', eventCode: 'STTEST1',
+        createdBy: OWNER_UID, claimed: false,
+        claimedBy: null, claimedAt: null,
+        expiresAt: new Date(Date.now()+86400000)
       });
     // Seed claimed invite (cannot be claimed again)
     await db.collection('events').doc('STTEST1')
@@ -81,7 +92,15 @@ beforeEach(async () => {
         code: 'MGR-CLAIMED', eventCode: 'STTEST1',
         createdBy: OWNER_UID, claimed: true,
         claimedBy: MANAGER_UID, claimedAt: new Date().toISOString(),
-        expiresAt: new Date(Date.now()+86400000).toISOString()
+        expiresAt: new Date(Date.now()+86400000)
+      });
+    // Seed expired unclaimed invite (server must reject claim)
+    await db.collection('events').doc('STTEST1')
+      .collection('invites').doc('MGR-EXPIRED').set({
+        code: 'MGR-EXPIRED', eventCode: 'STTEST1',
+        createdBy: OWNER_UID, claimed: false,
+        claimedBy: null, claimedAt: null,
+        expiresAt: new Date(Date.now()-3600000)
       });
   });
 });
@@ -94,6 +113,8 @@ const guest   = () => testEnv.authenticatedContext(GUEST_UID,    { firebase: { s
 const manager = () => testEnv.authenticatedContext(MANAGER_UID,  { firebase: { sign_in_provider: 'password'  } });
 const manager2= () => testEnv.authenticatedContext(MANAGER2_UID, { firebase: { sign_in_provider: 'password'  } });
 const unauth  = () => testEnv.unauthenticatedContext();
+const admin   = () => testEnv.authenticatedContext(ADMIN_UID,    { admin: true, firebase: { sign_in_provider: 'password' } });
+const adminDoc= () => testEnv.authenticatedContext(ADMIN_DOC_UID,{ firebase: { sign_in_provider: 'password' } });
 
 const ev     = (ctx) => ctx.firestore().collection('events').doc('STTEST1');
 const photo  = (ctx, id='photo-seed') => ctx.firestore().collection('events').doc('STTEST1').collection('photos').doc(id);
@@ -111,7 +132,7 @@ describe('Events — Read', () => {
 });
 
 describe('Events — Create', () => {
-  const newEv = (uid) => ({ code:'STNEW', paid:true, deleted:false, ownerId:uid });
+  const newEv = (uid) => ({ code:'STNEW', paid:false, pilot:true, free:true, deleted:false, ownerId:uid });
   test('✅ non-anonymous owner creates with matching ownerId',
     () => assertSucceeds(owner().firestore().collection('events').doc('STNEW').set(newEv(OWNER_UID))));
   test('❌ anonymous cannot create event',
@@ -122,9 +143,9 @@ describe('Events — Create', () => {
 
 describe('Events — Update', () => {
   test('✅ owner updates own event (paid unchanged)',
-    () => assertSucceeds(ev(owner()).update({ name: 'New Name', paid: true })));
-  test('❌ client cannot change paid to false',
-    () => assertFails(ev(owner()).update({ paid: false })));
+    () => assertSucceeds(ev(owner()).update({ name: 'New Name' })));
+  test('❌ owner cannot flip paid to true',
+    () => assertFails(ev(owner()).update({ paid: true })));
   test('❌ non-owner cannot update',
     () => assertFails(ev(other()).update({ name: 'Hacked' })));
 });
@@ -132,10 +153,10 @@ describe('Events — Update', () => {
 describe('Photos — Create', () => {
   test('✅ anonymous guest creates photo with matching uploaderUid',
     () => assertSucceeds(photo(guest(),'p1').set({
-      uploaderUid: GUEST_UID, url:'https://x.com/p.jpg', capturedAt:new Date().toISOString()
+      uploaderUid: GUEST_UID, url:'https://res.cloudinary.com/sim/image/upload/p.jpg', capturedAt:new Date().toISOString()
     })));
   test('❌ guest cannot spoof uploaderUid',
-    () => assertFails(photo(guest(),'p2').set({ uploaderUid: OWNER_UID, url:'https://x.com/p.jpg' })));
+    () => assertFails(photo(guest(),'p2').set({ uploaderUid: OWNER_UID, url:'https://res.cloudinary.com/sim/image/upload/p.jpg' })));
 });
 
 describe('Photos — Delete', () => {
@@ -149,7 +170,7 @@ describe('Photos — Delete', () => {
 
 describe('RU-MGR-001 — Owner creates Manager invite', () => {
   test('✅ owner can create invite',
-    () => assertSucceeds(invite(owner(),'inv-new').set({
+    () => assertSucceeds(invite(owner(),'MGR-NEW').set({
       code:'MGR-NEW', eventCode:'STTEST1', createdBy:OWNER_UID,
       claimed:false, claimedBy:null, claimedAt:null,
       expiresAt:new Date(Date.now()+86400000).toISOString()
@@ -208,7 +229,7 @@ describe('RU-MGR-005 — Manager cannot read other events', () => {
 
 describe('RU-MGR-006 — Manager cannot edit paid/cameras/storageGB', () => {
   test('❌ manager cannot change paid field',
-    () => assertFails(ev(manager()).update({ paid: false })));
+    () => assertFails(ev(manager()).update({ paid: true })));
   test('❌ manager cannot change cameras',
     () => assertFails(ev(manager()).update({ cameras: 999 })));
   test('❌ manager cannot change storageGB',
@@ -329,4 +350,297 @@ describe('RU-INV-003 — Manager can only update hiddenFromProjection fields', (
     () => assertFails(photo(manager()).update({
       url: 'https://evil.com/hack.jpg'
     })));
+});
+
+// ══════════════════════════════════════════════════════════════
+// SECURITY v3 — admin / list exposure / pilot / photos / users
+// ══════════════════════════════════════════════════════════════
+
+describe('SEC — Events list exposure', () => {
+  test('❌ anonymous cannot list all events',
+    () => assertFails(anon().firestore().collection('events').get()));
+  test('❌ regular user cannot list all events',
+    () => assertFails(other().firestore().collection('events').get()));
+  test('✅ owner can list own events (ownerId query)',
+    () => assertSucceeds(owner().firestore().collection('events')
+      .where('ownerId','==',OWNER_UID).get()));
+  test('✅ admin (claim) can list all events',
+    () => assertSucceeds(admin().firestore().collection('events').get()));
+  test('✅ admin (admins doc) can list all events',
+    () => assertSucceeds(adminDoc().firestore().collection('events').get()));
+  test('✅ anonymous guest can get a specific event by code',
+    () => assertSucceeds(ev(anon()).get()));
+});
+
+describe('SEC — Event create cannot fake payment', () => {
+  const base = { code:'STNEW2', deleted:false, ownerId:OWNER_UID };
+  test('❌ owner cannot create paid=true',
+    () => assertFails(owner().firestore().collection('events').doc('STNEW2')
+      .set({ ...base, paid:true })));
+  test('❌ owner cannot create adminCreated=true',
+    () => assertFails(owner().firestore().collection('events').doc('STNEW2')
+      .set({ ...base, paid:false, adminCreated:true })));
+  test('✅ owner creates pilot event (paid=false, pilot=true)',
+    () => assertSucceeds(owner().firestore().collection('events').doc('STNEW2')
+      .set({ ...base, paid:false, pilot:true, free:true })));
+  test('✅ verified admin can create adminCreated event',
+    () => assertSucceeds(admin().firestore().collection('events').doc('STADM')
+      .set({ code:'STADM', deleted:false, ownerId:ADMIN_UID, paid:false, adminCreated:true })));
+});
+
+describe('SEC — Owner update limits', () => {
+  test('❌ owner cannot change ownerId',
+    () => assertFails(ev(owner()).update({ ownerId: OTHER_UID })));
+  test('❌ owner cannot raise cameras quota',
+    () => assertFails(ev(owner()).update({ cameras: 999 })));
+  test('❌ owner cannot raise storageGB quota',
+    () => assertFails(ev(owner()).update({ storageGB: 500 })));
+  test('✅ admin can update any event field',
+    () => assertSucceeds(ev(admin()).update({ paid: true })));
+});
+
+describe('SEC — Photos read/list', () => {
+  const photos = (ctx) => ctx.firestore().collection('events').doc('STTEST1').collection('photos');
+  test('❌ guest cannot list all photos when projection is off',
+    () => assertFails(photos(guest()).get()));
+  test('✅ guest can list only own photos (uploaderUid query)',
+    () => assertSucceeds(photos(guest()).where('uploaderUid','==',GUEST_UID).get()));
+  test('❌ guest cannot get another guest photo',
+    () => assertFails(photo(other()).get()));
+  test('✅ owner can list all photos',
+    () => assertSucceeds(photos(owner()).get()));
+  test('✅ manager can list all photos',
+    () => assertSucceeds(photos(manager()).get()));
+  test('✅ admin can list all photos',
+    () => assertSucceeds(photos(admin()).get()));
+  test('✅ projection (anonymous) can list when projectionActive=true', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('events').doc('STTEST1')
+        .update({ projectionActive: true });
+    });
+    await assertSucceeds(photos(anon()).get());
+  });
+});
+
+describe('SEC — Photos create/update/delete', () => {
+  test('❌ guest cannot create photo with non-https url',
+    () => assertFails(photo(guest(),'p-http').set({
+      uploaderUid: GUEST_UID, url:'http://x.com/p.jpg', type:'image' })));
+  test('❌ guest cannot create photo with extra fields',
+    () => assertFails(photo(guest(),'p-extra').set({
+      uploaderUid: GUEST_UID, url:'https://res.cloudinary.com/sim/image/upload/p.jpg', type:'image', role:'admin' })));
+  test('❌ guest cannot update photo url (own photo)',
+    () => assertFails(photo(guest()).update({ url:'https://evil.com/x.jpg' })));
+  test('✅ uploader can update curator_p0 only',
+    () => assertSucceeds(photo(guest()).update({ curator_p0:{ technical: 50 } })));
+  test('❌ guest cannot delete another guest photo',
+    () => assertFails(photo(other()).delete()));
+  test('❌ guest cannot delete own photo from server',
+    () => assertFails(photo(guest()).delete()));
+  test('✅ admin can delete photo',
+    () => assertSucceeds(photo(admin()).delete()));
+});
+
+describe('SEC — Users and admins', () => {
+  test('❌ user cannot set own role=admin',
+    () => assertFails(owner().firestore().collection('users').doc(OWNER_UID)
+      .set({ uid: OWNER_UID, role:'admin' }, { merge:true })));
+  test('❌ user cannot list all users',
+    () => assertFails(owner().firestore().collection('users').get()));
+  test('✅ admin can list users',
+    () => assertSucceeds(admin().firestore().collection('users').get()));
+  test('✅ user can read own admins doc check (exists or not)',
+    () => assertSucceeds(owner().firestore().collection('admins').doc(OWNER_UID).get()));
+  test('❌ user cannot read another admins doc',
+    () => assertFails(owner().firestore().collection('admins').doc(ADMIN_DOC_UID).get()));
+  test('❌ user cannot create own admins doc',
+    () => assertFails(owner().firestore().collection('admins').doc(OWNER_UID)
+      .set({ active:true })));
+  test('❌ even admin cannot write admins from client',
+    () => assertFails(admin().firestore().collection('admins').doc(OTHER_UID)
+      .set({ active:true })));
+});
+
+describe('SEC — Invites list + manager claim transaction', () => {
+  test('❌ guest cannot list invites',
+    () => assertFails(guest().firestore().collection('events').doc('STTEST1')
+      .collection('invites').get()));
+  test('✅ invitee can get invite by secret code (doc id)',
+    () => assertSucceeds(invite(manager2(),'MGR-CLAIMME').get()));
+  test('✅ manager claim transaction creates manager record', async () => {
+    const db = manager2().firestore();
+    const inviteRef = db.collection('events').doc('STTEST1')
+      .collection('invites').doc('MGR-CLAIMME');
+    const managerRef = db.collection('events').doc('STTEST1')
+      .collection('managers').doc(MANAGER2_UID);
+    await assertSucceeds(db.runTransaction(async (tx) => {
+      const doc = await tx.get(inviteRef);
+      if (!doc.exists || doc.data().claimed) throw new Error('already_claimed');
+      tx.update(inviteRef, { claimed:true, claimedBy:MANAGER2_UID,
+        claimedAt:new Date().toISOString() });
+      tx.set(managerRef, { uid:MANAGER2_UID, email:'m2@test.com', name:'M2',
+        active:true, assignedBy:OWNER_UID,
+        claimedAt:new Date().toISOString(), inviteCode:'MGR-CLAIMME', eventCode:'STTEST1' });
+    }));
+  });
+  test('❌ user cannot create manager record without a claimed invite',
+    () => assertFails(mgr(other(), OTHER_UID).set({
+      uid:OTHER_UID, email:'x@test.com', name:'X', active:true,
+      assignedBy:OWNER_UID, claimedAt:new Date().toISOString(),
+      inviteCode:'MGR-NOSUCH', eventCode:'STTEST1' })));
+});
+
+describe('SEC — Night fixes: invite expiry, quotas, photo re-register', () => {
+  test('❌ expired invite cannot be claimed (server-side expiry)',
+    () => assertFails(invite(manager2(),'MGR-EXPIRED').update({
+      claimed:true, claimedBy:MANAGER2_UID, claimedAt:new Date().toISOString() })));
+  test('❌ owner cannot create invite with far-future expiry',
+    () => assertFails(invite(owner(),'MGR-LONG').set({
+      code:'MGR-LONG', eventCode:'STTEST1', createdBy:OWNER_UID,
+      claimed:false, claimedBy:null, claimedAt:null,
+      expiresAt:new Date(Date.now()+30*86400000) })));
+  test('❌ owner cannot create event with inflated quotas',
+    () => assertFails(owner().firestore().collection('events').doc('STBIG')
+      .set({ code:'STBIG', paid:false, pilot:true, ownerId:OWNER_UID,
+        cameras:999, storageGB:500 })));
+  test('✅ owner creates pilot event with pilot quotas',
+    () => assertSucceeds(owner().firestore().collection('events').doc('STOK1')
+      .set({ code:'STOK1', paid:false, pilot:true, ownerId:OWNER_UID,
+        cameras:5, storageGB:5 })));
+  test('✅ uploader re-register same photo (uploadedAt only) succeeds',
+    () => assertSucceeds(photo(guest()).update({ uploadedAt: Date.now() })));
+  test('❌ uploader cannot change url even with uploadedAt',
+    () => assertFails(photo(guest()).update({
+      uploadedAt: Date.now(), url:'https://evil.com/x.jpg' })));
+});
+
+describe('REL — captureId + idempotent re-register + hide/unhide', () => {
+  test('✅ guest creates photo with captureId', () =>
+    assertSucceeds(photo(guest(), 'p-cap').set({
+      uploaderUid: GUEST_UID, url: 'https://res.cloudinary.com/sim/image/upload/c.jpg', cloudUrl: 'https://res.cloudinary.com/sim/image/upload/c.jpg',
+      type: 'image', captureId: 'cap_abc_123', capturedAt: new Date().toISOString(),
+      uploadedAt: Date.now() })));
+  test('❌ guest cannot create photo with oversized captureId', () =>
+    assertFails(photo(guest(), 'p-cap2').set({
+      uploaderUid: GUEST_UID, url: 'https://res.cloudinary.com/sim/image/upload/c.jpg', type: 'image',
+      captureId: 'x'.repeat(200) })));
+  test('✅ uploader re-register adds captureId to legacy doc only', () =>
+    assertSucceeds(photo(guest()).update({
+      uploadedAt: Date.now(), captureId: 'cap_legacy_1' })));
+  test('❌ uploader cannot change captureId once set', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('events').doc('STTEST1')
+        .collection('photos').doc('photo-seed').update({ captureId: 'cap_orig' });
+    });
+    await assertFails(photo(guest()).update({ captureId: 'cap_other' }));
+  });
+  test('✅ owner hides and unhides photo', async () => {
+    await assertSucceeds(photo(owner()).update({
+      hiddenFromProjection: true, hiddenBy: OWNER_UID,
+      hiddenAt: new Date().toISOString(), hiddenReason: 'test' }));
+    await assertSucceeds(photo(owner()).update({
+      hiddenFromProjection: false, hiddenBy: OWNER_UID,
+      hiddenAt: new Date().toISOString(), hiddenReason: '' }));
+  });
+  test('✅ manager unhides photo', () =>
+    assertSucceeds(photo(manager()).update({
+      hiddenFromProjection: false, hiddenBy: MANAGER_UID,
+      hiddenAt: new Date().toISOString(), hiddenReason: '' })));
+  test('❌ guest cannot hide own photo from projection', () =>
+    assertFails(photo(guest()).update({ hiddenFromProjection: true })));
+  test('❌ second claim transaction fails after first claim', async () => {
+    const db1 = manager2().firestore();
+    const inviteRef = db1.collection('events').doc('STTEST1')
+      .collection('invites').doc('MGR-CLAIMME');
+    const managerRef = db1.collection('events').doc('STTEST1')
+      .collection('managers').doc(MANAGER2_UID);
+    await assertSucceeds(db1.runTransaction(async (tx) => {
+      const doc = await tx.get(inviteRef);
+      if (!doc.exists || doc.data().claimed) throw new Error('already_claimed');
+      tx.update(inviteRef, { claimed: true, claimedBy: MANAGER2_UID,
+        claimedAt: new Date().toISOString() });
+      tx.set(managerRef, { uid: MANAGER2_UID, email: 'm2@test.com', name: 'M2',
+        active: true, assignedBy: OWNER_UID,
+        claimedAt: new Date().toISOString(), inviteCode: 'MGR-CLAIMME', eventCode: 'STTEST1' });
+    }));
+    // משתמש אחר מנסה שוב באותה טרנזקציה — חייב להידחות
+    const db2 = other().firestore();
+    const inviteRef2 = db2.collection('events').doc('STTEST1')
+      .collection('invites').doc('MGR-CLAIMME');
+    const managerRef2 = db2.collection('events').doc('STTEST1')
+      .collection('managers').doc(OTHER_UID);
+    await assertFails(db2.runTransaction(async (tx) => {
+      const doc = await tx.get(inviteRef2);
+      tx.update(inviteRef2, { claimed: true, claimedBy: OTHER_UID,
+        claimedAt: new Date().toISOString() });
+      tx.set(managerRef2, { uid: OTHER_UID, email: 'x@test.com', name: 'X',
+        active: true, assignedBy: OWNER_UID,
+        claimedAt: new Date().toISOString(), inviteCode: 'MGR-CLAIMME', eventCode: 'STTEST1' });
+    }));
+  });
+});
+
+
+describe('FIX 2026-12-23 — disabled admin, manager home, chat, upload window', () => {
+  test('❌ disabled admin document grants no admin access', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('admins').doc('disabled-admin').set({ active: false });
+    });
+    const disabled = testEnv.authenticatedContext('disabled-admin',
+      { firebase: { sign_in_provider: 'password' } });
+    await assertFails(disabled.firestore().collection('users').get());
+  });
+
+  test('✅ manager can collection-group list only own active manager records', async () => {
+    await assertSucceeds(manager().firestore().collectionGroup('managers')
+      .where('uid', '==', MANAGER_UID).where('active', '==', true).get());
+    await assertFails(manager().firestore().collectionGroup('managers')
+      .where('uid', '==', OTHER_UID).where('active', '==', true).get());
+  });
+
+  test('✅ guest can send chat message; ❌ spoofed sender and long text fail', async () => {
+    const msg = (ctx, id) => ctx.firestore().collection('events').doc('STTEST1')
+      .collection('messages').doc(id);
+    await assertSucceeds(msg(guest(), 'm1').set({
+      text: 'שלום', senderUid: GUEST_UID, senderName: 'אורח', senderRole: 'guest',
+      createdAtMs: Date.now(), createdAt: new Date().toISOString() }));
+    await assertFails(msg(guest(), 'm2').set({
+      text: 'שלום', senderUid: OWNER_UID, senderName: 'אורח', senderRole: 'guest',
+      createdAtMs: Date.now(), createdAt: new Date().toISOString() }));
+    await assertFails(msg(guest(), 'm3').set({
+      text: 'x'.repeat(501), senderUid: GUEST_UID, senderName: 'אורח', senderRole: 'guest',
+      createdAtMs: Date.now(), createdAt: new Date().toISOString() }));
+    await assertFails(msg(guest(), 'm1').delete());
+    await assertSucceeds(msg(manager(), 'm1').delete());
+  });
+
+  test('❌ guest photo outside event window or non-Cloudinary URL fails', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('events').doc('STTEST1').update({
+        startMs: Date.now() + 7 * 86400000, endMs: Date.now() + 7 * 86400000 + 3600000,
+        originalStartMs: Date.now() + 7 * 86400000,
+        originalEndMs: Date.now() + 7 * 86400000 + 3600000 });
+    });
+    await assertFails(photo(guest(), 'p-early').set({
+      uploaderUid: GUEST_UID,
+      url: 'https://res.cloudinary.com/sim/image/upload/early.jpg', type: 'image',
+      uploadedAt: Date.now(), uploadedAtMs: Date.now() }));
+    await assertSucceeds(photo(owner(), 'p-owner-early').set({
+      uploaderUid: OWNER_UID,
+      url: 'https://res.cloudinary.com/sim/image/upload/owner.jpg', type: 'image',
+      uploadedAt: Date.now(), uploadedAtMs: Date.now() }));
+  });
+
+  test('❌ manager cannot move event beyond two-hour buffer', async () => {
+    const start = Date.now() + 86400000;
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('events').doc('STTEST1').update({
+        startMs: start, endMs: start + 4 * 3600000,
+        originalStartMs: start, originalEndMs: start + 4 * 3600000 });
+    });
+    await assertSucceeds(ev(manager()).update({
+      startMs: start + 3600000, endMs: start + 5 * 3600000 }));
+    await assertFails(ev(manager()).update({
+      startMs: start + 3 * 3600000, endMs: start + 7 * 3600000 }));
+  });
 });

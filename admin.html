@@ -10,574 +10,1330 @@
 <title>MP Control</title>
 <link rel="manifest" href="admin-manifest.json"/>
 <link rel="apple-touch-icon" href="admin-icon.png"/>
-<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet"/>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-app-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/firebase@10.12.0/firebase-auth-compat.js"></script>
 <style>
-*{box-sizing:border-box;margin:0;padding:0;}
 :root{
-  --bg:#080810;
-  --dark1:#0F0F1E;
-  --dark2:#16162A;
-  --dark3:#1E1E36;
-  --neon:#00FF88;
-  --neon2:rgba(0,255,136,0.12);
-  --neon3:rgba(0,255,136,0.06);
-  --red:#FF3B5C;
-  --amber:#FFB800;
-  --blue:#3B82F6;
-  --text1:#F0F0FF;
-  --text2:#BBBBDD;
-  --text3:#6666AA;
-  --fd:'Bebas Neue',sans-serif;
-  --fb:'Plus Jakarta Sans',sans-serif;
+  --black:#1A1A2E;--dark1:#1F1F35;--dark2:#25253D;--dark3:#2D2D48;--dark4:#353558;--dark5:#3D3D68;
+  --neon:#00FF88;--neon2:#00CC6A;--neon3:rgba(0,255,136,0.14);--neon4:rgba(0,255,136,0.09);
+  --red:#FF3B5C;--amber:#FFB800;--blue:#3B82F6;
+  --border:rgba(255,255,255,0.12);--border2:rgba(255,255,255,0.22);--border3:rgba(255,255,255,0.35);
+  --text1:#F0F0FF;--text2:#BBBBDD;--text3:#9999BB;
+  --fd:'Bebas Neue',sans-serif;--fb:'Plus Jakarta Sans',sans-serif;
+  --r1:6px;--r2:12px;--r3:20px;--r4:40px;
+  --glow:0 0 20px rgba(0,255,136,0.25),0 0 60px rgba(0,255,136,0.08);
+  --glow2:0 0 12px rgba(0,255,136,0.35);
 }
-html,body{height:100%;background:var(--bg);color:var(--text1);font-family:var(--fb);}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;overflow:hidden;}
+body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-font-smoothing:antialiased;}
+.app{max-width:430px;margin:0 auto;height:100dvh;background:var(--black);position:relative;overflow:hidden;display:flex;flex-direction:column;}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;transition:opacity 0.22s ease,transform 0.22s ease;transform:translateX(30px);overflow:hidden;}
+.screen.active{opacity:1;pointer-events:all;transform:translateX(0);}
+.screen.leaving{opacity:0;transform:translateX(-30px);}
+.scroll{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;}
+.scroll::-webkit-scrollbar{display:none;}
+.app::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:9990;opacity:0.4;}
+.topbar{display:flex;align-items:center;gap:10px;padding:14px 18px;background:rgba(2,2,4,0.92);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);position:relative;z-index:10;flex-shrink:0;}
+.topbar::after{content:'';position:absolute;bottom:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--neon),transparent);opacity:0.3;}
+.topbar-title{font-family:var(--fd);font-size:20px;letter-spacing:1px;color:var(--text1);flex:1;}
+.back-btn{width:40px;height:40px;border-radius:var(--r2);border:1px solid var(--border2);background:var(--dark3);color:var(--text1);cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:20px;transition:all 0.15s;flex-shrink:0;font-weight:700;}
+.back-btn:hover,.back-btn:active{border-color:var(--neon);color:var(--neon);box-shadow:var(--glow2);}
+.home-btn{width:36px;height:36px;border-radius:var(--r1);border:1px solid var(--border2);background:var(--dark4);color:var(--text2);cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;transition:all 0.15s;flex-shrink:0;}
+.home-btn:active{color:var(--neon);border-color:var(--neon);}
+.btn-primary{display:flex;align-items:center;justify-content:center;gap:8px;margin:0 18px 10px;padding:17px;background:var(--neon);border:none;border-radius:var(--r4);font-family:var(--fd);font-size:18px;letter-spacing:1.5px;color:var(--black);cursor:pointer;width:calc(100% - 36px);transition:all 0.18s;box-shadow:0 8px 32px rgba(0,255,136,0.2);}
+.btn-primary:hover{background:#1AFFAA;transform:translateY(-2px);box-shadow:0 12px 40px rgba(0,255,136,0.35);}
+.btn-primary:active{transform:translateY(0);box-shadow:none;}
+.btn-primary:disabled{opacity:0.35;cursor:not-allowed;transform:none;box-shadow:none;}
+.btn-ghost{display:flex;align-items:center;justify-content:center;margin:0 18px 10px;padding:15px;background:transparent;border:1px solid var(--border2);border-radius:var(--r4);font-family:var(--fb);font-size:13px;font-weight:500;color:var(--text2);cursor:pointer;width:calc(100% - 36px);transition:all 0.18s;}
+.btn-ghost:hover,.btn-ghost:active{border-color:var(--neon);color:var(--neon);}
+.btn-danger{background:transparent;border:1px solid rgba(255,59,92,0.4);color:var(--red);}
+.btn-danger:hover,.btn-danger:active{border-color:var(--red);box-shadow:0 0 12px rgba(255,59,92,0.3);}
+.card{background:var(--dark2);border:1px solid var(--border);border-radius:var(--r3);padding:20px;margin:0 18px 10px;transition:border-color 0.15s;position:relative;overflow:hidden;}
+.card::before{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.08),transparent);}
+.card:hover{border-color:var(--border2);}
+.card-neon{border-color:rgba(0,255,136,0.25);background:var(--neon4);}
+.card-danger{border-color:rgba(255,59,92,0.25);background:rgba(255,59,92,0.04);}
+.card-label{font-size:10px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;color:var(--text2);margin-bottom:14px;}
+.card-label.neon{color:var(--neon);}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;}
+.field:last-child{margin-bottom:0;}
+.field label{font-size:10px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--text2);}
+.field input,.field select,.field textarea{padding:13px 14px;border:1px solid var(--border2);border-radius:var(--r2);font-size:14px;font-family:var(--fb);font-weight:400;background:var(--dark4);color:var(--text1);outline:none;width:100%;transition:all 0.18s;-webkit-appearance:none;}
+.field input:focus,.field select:focus{border-color:var(--neon);background:var(--dark5);box-shadow:0 0 0 3px rgba(0,255,136,0.1);}
+.field input::placeholder{color:var(--text3);font-style:italic;}
+.field select option{background:var(--dark4);color:var(--text1);}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;}
+.upload-box{border:1px dashed var(--border2);border-radius:var(--r2);padding:18px;text-align:center;font-size:12px;color:var(--text3);cursor:pointer;transition:all 0.18s;}
+.upload-box:hover{border-color:var(--neon);color:var(--neon);}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:20px;font-size:9px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;}
+.pill-live{background:rgba(0,255,136,0.1);color:var(--neon);border:1px solid rgba(0,255,136,0.3);}
+.pill-upcoming{background:rgba(59,130,246,0.1);color:var(--blue);border:1px solid rgba(59,130,246,0.2);}
+.pill-done{background:rgba(255,255,255,0.04);color:var(--text3);border:1px solid var(--border);}
+.pill-free{background:rgba(255,184,0,0.1);color:var(--amber);border:1px solid rgba(255,184,0,0.3);}
+.sum-box{background:var(--neon4);border:1px solid rgba(0,255,136,0.15);border-radius:var(--r2);padding:16px;margin:0 18px 10px;}
+.sum-row{display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px solid var(--border);color:var(--text2);}
+.sum-row:last-child{border:none;}
+.sum-row span:last-child{color:var(--text1);font-weight:600;}
+.sum-total{display:flex;justify-content:space-between;padding-top:12px;margin-top:4px;border-top:1px solid rgba(0,255,136,0.2);}
+.sum-total span:first-child{font-size:12px;color:var(--text2);align-self:flex-end;}
+.sum-total span:last-child{font-family:var(--fd);font-size:28px;color:var(--neon);letter-spacing:1px;}
+.note{display:flex;align-items:center;gap:10px;border-radius:var(--r2);padding:11px 14px;font-size:12px;margin:0 18px 10px;}
+.note-neon{background:rgba(0,255,136,0.08);border:1px solid rgba(0,255,136,0.25);color:rgba(0,255,136,0.95);}
+.note-warn{background:rgba(255,59,92,0.08);border:1px solid rgba(255,59,92,0.25);color:rgba(255,120,140,0.95);}
+.note-amber{background:rgba(255,184,0,0.08);border:1px solid rgba(255,184,0,0.25);color:rgba(255,200,60,0.95);}
+.note-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0;}
+.toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--dark4);border:1px solid var(--neon);color:var(--text1);padding:10px 20px;border-radius:var(--r4);font-size:13px;font-weight:500;z-index:9999;white-space:nowrap;opacity:0;transition:all 0.3s;pointer-events:none;box-shadow:var(--glow);}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+.lightbox{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.97);z-index:9995;align-items:center;justify-content:center;flex-direction:column;gap:16px;}
+.lightbox.open{display:flex;animation:lbFadeIn 0.22s ease;}
+.lightbox.closing{animation:lbFadeOut 0.18s ease forwards;}
+@keyframes lbFadeIn{from{opacity:0;transform:scale(0.97);}to{opacity:1;transform:scale(1);}}
+@keyframes lbFadeOut{from{opacity:1;transform:scale(1);}to{opacity:0;transform:scale(0.97);}}
+@keyframes lbSlideIn{from{opacity:0;transform:translateX(var(--lb-slide-from,30px));}to{opacity:1;transform:translateX(0);}}
+#lb-prev,#lb-next{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,0.12);border:none;color:rgba(255,255,255,0.85);font-size:52px;line-height:1;width:60px;height:60px;border-radius:50%;cursor:pointer;z-index:3;display:none;align-items:center;justify-content:center;transition:background 0.2s,opacity 0.2s;-webkit-tap-highlight-color:transparent;user-select:none;flex-shrink:0;}
+#lb-prev{left:8px;}
+#lb-next{right:8px;}
+#lb-prev:hover,#lb-next:hover{background:rgba(255,255,255,0.22);}
+#lb-prev:active,#lb-next:active{background:rgba(255,255,255,0.32);}
+#lb-counter{position:absolute;top:22px;left:50%;transform:translateX(-50%);font-size:13px;color:rgba(255,255,255,0.55);font-family:var(--fd);letter-spacing:1px;pointer-events:none;white-space:nowrap;display:none;z-index:3;}
+#lb-close{position:absolute;top:20px;left:20px;color:white;font-size:28px;cursor:pointer;z-index:4;line-height:1;-webkit-tap-highlight-color:transparent;user-select:none;}
+#lb-img-wrapper{position:relative;width:95vw;height:80vh;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;}
+#lb-img-wrapper.zoomed{cursor:grab;}
+#lb-img-wrapper.zoomed.panning{cursor:grabbing;}
+#lb-content{touch-action:none;user-select:none;-webkit-user-select:none;}
+#lb-content img{max-width:95vw;max-height:80vh;border-radius:10px;object-fit:contain;transform-origin:center center;will-change:transform;user-select:none;-webkit-user-select:none;pointer-events:none;display:block;transition:transform 0.18s ease;}
+#lb-content img.lb-no-transition{transition:none !important;}
+#s-home .scroll{padding-bottom:80px;}
+.home-hero{padding:40px 22px 20px;position:relative;}
+.home-logo{font-family:var(--fd);font-size:52px;letter-spacing:3px;color:var(--text1);line-height:0.9;}
+.home-logo span{color:var(--neon);text-shadow:var(--glow2);}
+.home-tagline{font-size:11px;color:var(--text3);letter-spacing:4px;text-transform:uppercase;margin-top:8px;}
+.mosaic{display:grid;grid-template-columns:1.8fr 1fr;grid-template-rows:140px 100px;gap:3px;margin:0 18px 20px;border-radius:var(--r3);overflow:hidden;border:1px solid var(--border);position:relative;}
+.mosaic::after{content:'MOMEN';font-family:var(--fd);font-size:11px;letter-spacing:4px;position:absolute;bottom:12px;left:12px;color:rgba(255,255,255,0.5);z-index:2;}
+.mc{background:var(--dark3);display:flex;align-items:center;justify-content:center;font-size:44px;position:relative;overflow:hidden;}
+.mc:first-child{grid-row:1/3;}
+.ev-card{margin:0 18px 8px;background:var(--dark2);border:1px solid rgba(0,255,136,0.2);border-radius:var(--r3);padding:16px;cursor:pointer;transition:all 0.18s;display:flex;align-items:center;gap:14px;}
+.ev-card:hover,.ev-card:active{border-color:var(--neon);box-shadow:var(--glow);}
+.ev-card-dot{width:8px;height:8px;border-radius:50%;background:var(--neon);flex-shrink:0;box-shadow:0 0 8px var(--neon);}
+.ev-card-info{flex:1;}
+.ev-card-name{font-family:var(--fd);font-size:16px;letter-spacing:0.5px;color:var(--text1);}
+.ev-card-date{font-size:10px;color:var(--text3);margin-top:2px;}
+.ev-card-arrow{font-size:18px;color:var(--neon);}
+.stats-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 18px 20px;}
+.stat-box{background:var(--dark2);border:1px solid var(--border);border-radius:var(--r2);padding:14px 8px;text-align:center;}
+.stat-n{font-family:var(--fd);font-size:22px;letter-spacing:1px;color:var(--neon);}
+.stat-l{font-size:8px;color:var(--text3);margin-top:3px;text-transform:uppercase;letter-spacing:2px;}
+.admin-link-btn{background:none;border:none;color:var(--text3);font-size:10px;cursor:pointer;text-align:center;width:100%;padding:8px;font-family:var(--fb);letter-spacing:1px;}
+.sec-header{padding:8px 18px 6px;font-size:9px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--text3);}
 
-/* ── LOCK SCREEN ── */
-#lock{
-  position:fixed;inset:0;
-  display:flex;flex-direction:column;align-items:center;justify-content:center;
-  background:var(--bg);z-index:100;
-  gap:24px;
-  transition:opacity 0.5s;
-}
-#lock.hidden{opacity:0;pointer-events:none;}
+/* ── CAMERA ── */
+.camera-screen{background:#000;flex-direction:column;}
+.cam-topbar{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:rgba(0,0,0,0.9);flex-shrink:0;}
+.cam-ev-name{font-size:11px;color:var(--text2);font-weight:500;max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cam-timer{font-family:var(--fd);font-size:16px;letter-spacing:2px;color:var(--neon);padding:4px 12px;border-radius:20px;border:1px solid rgba(0,255,136,0.3);background:rgba(0,255,136,0.08);}
+.viewfinder{flex:1;background:#050507;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;min-height:0;}
+.viewfinder video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform-origin:center center;will-change:transform;-webkit-transform:translateZ(0);transform:translateZ(0);backface-visibility:hidden;-webkit-backface-visibility:hidden;}
+/* עטיפה נפרדת לוידאו — הזום חל רק עליה */
+#vid-zoom-wrapper{position:absolute;inset:0;overflow:hidden;}
+.vf-corner{position:absolute;width:24px;height:24px;border-color:var(--neon);border-style:solid;border-width:0;z-index:2;}
+.vf-corner.tl{top:14px;right:14px;border-top-width:2px;border-right-width:2px;}
+.vf-corner.tr{top:14px;left:14px;border-top-width:2px;border-left-width:2px;}
+.vf-corner.bl{bottom:14px;right:14px;border-bottom-width:2px;border-right-width:2px;}
+.vf-corner.br{bottom:14px;left:14px;border-bottom-width:2px;border-left-width:2px;}
+.rec-badge{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:rgba(255,59,92,0.9);border-radius:20px;padding:4px 12px;font-size:10px;color:white;display:none;align-items:center;gap:6px;z-index:3;font-weight:700;}
+.rec-dot{width:7px;height:7px;border-radius:50%;background:white;animation:blink 1s infinite;}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:0.2;}}
+.cam-chat{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(transparent,rgba(0,0,0,0.9));padding:16px 14px 12px;z-index:4;display:none;}
+.cam-chat.open{display:block;}
+.chat-log{max-height:80px;overflow-y:auto;margin-bottom:8px;scrollbar-width:none;}
+.chat-msg{font-size:10px;padding:2px 0;color:rgba(255,255,255,0.65);}
+.chat-msg.mine{color:var(--neon);}
+.chat-row{display:flex;gap:8px;}
+.chat-inp{flex:1;background:rgba(255,255,255,0.1);border:1px solid rgba(255,255,255,0.2);border-radius:20px;padding:8px 14px;color:white;font-size:12px;font-family:var(--fb);outline:none;}
+.chat-inp:focus{border-color:var(--neon);}
+.chat-send{background:var(--neon);border:none;border-radius:20px;padding:8px 16px;font-size:12px;font-weight:700;color:var(--black);cursor:pointer;}
+.cam-info-bar{display:flex;align-items:center;gap:8px;background:rgba(0,0,0,0.95);padding:6px 14px;flex-shrink:0;}
+.cam-mode-tabs{display:flex;justify-content:center;gap:24px;background:rgba(0,0,0,0.95);padding:8px;flex-shrink:0;}
+.cam-mode-tab{font-size:10px;color:var(--text3);font-weight:700;letter-spacing:2px;text-transform:uppercase;cursor:pointer;padding:4px 8px;border-radius:20px;transition:all 0.15s;}
+.cam-mode-tab.active{color:var(--neon);background:rgba(0,255,136,0.1);}
+.cam-controls{display:flex;align-items:center;justify-content:space-between;padding:12px 32px 16px;background:#000;flex-shrink:0;}
+.cam-ctrl-btn{width:48px;height:48px;border-radius:50%;background:var(--dark3);border:1px solid var(--border2);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:18px;color:var(--text2);cursor:pointer;gap:2px;}
+.cam-ctrl-btn small{font-size:7px;color:var(--text3);}
+.cam-ctrl-btn:active{border-color:var(--neon);color:var(--neon);}
+/* FIX: Shutter button doesn't move with zoom */
+.shutter{width:72px;height:72px;border-radius:50%;border:3px solid var(--neon);display:flex;align-items:center;justify-content:center;cursor:pointer;transition:border-color 0.12s, box-shadow 0.12s;box-shadow:0 0 20px rgba(0,255,136,0.3);flex-shrink:0;}
+.shutter:active{box-shadow:0 0 40px rgba(0,255,136,0.6);}
+.shutter-core{width:58px;height:58px;border-radius:50%;background:var(--text1);transition:all 0.15s;}
+.shutter.rec .shutter-core{background:var(--red);border-radius:6px;width:28px;height:28px;}
+.cam-up-bar{text-align:center;padding:4px 8px 10px;font-size:10px;color:var(--text3);background:#000;flex-shrink:0;}
+#photo-preview{animation:fadeIn 0.2s ease;}
+@keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+/* S2: burst ripple on shutter — replaces per-frame toast */
+@keyframes shutterRipple{0%{box-shadow:0 0 0 0 rgba(0,255,136,0.6),0 0 20px rgba(0,255,136,0.3);}100%{box-shadow:0 0 0 18px rgba(0,255,136,0),0 0 20px rgba(0,255,136,0.3);}}
+.shutter-ripple{animation:shutterRipple 0.32s ease-out!important;}
+.cam-settings{display:flex;gap:6px;overflow-x:auto;padding:6px 12px;background:rgba(0,0,0,0.9);scrollbar-width:none;flex-shrink:0;}
+.cam-setting-chip{flex-shrink:0;padding:6px 12px;border-radius:20px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);font-size:11px;color:rgba(255,255,255,0.75);cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:5px;font-weight:600;font-family:var(--fb);transition:all 0.15s;}
+.cam-setting-chip.active{border-color:var(--neon);color:var(--neon);background:rgba(0,255,136,0.12);}
+.cam-setting-chip:active{opacity:0.7;}
 
-.lock-logo{
-  font-family:var(--fd);
-  font-size:48px;letter-spacing:4px;
-  color:var(--text1);
-  text-align:center;
-  line-height:1;
-}
-.lock-logo span{color:var(--neon);}
-.lock-sub{font-size:11px;color:var(--text3);letter-spacing:4px;text-transform:uppercase;}
+/* FIX: Zoom slider — stays fixed, does NOT move shutter */
+.zoom-bar{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);z-index:5;display:flex;align-items:center;gap:8px;background:rgba(0,0,0,0.6);border-radius:20px;padding:6px 14px;}
+.zoom-bar input[type=range]{width:120px;accent-color:var(--neon);height:4px;}
+.zoom-lbl{font-family:var(--fd);font-size:14px;color:var(--neon);min-width:36px;text-align:center;}
 
-.lock-input-wrap{
-  display:flex;flex-direction:column;gap:12px;
-  width:min(320px,90vw);
-}
-.lock-input{
-  padding:16px 20px;
-  background:var(--dark2);
-  border:1px solid rgba(255,255,255,0.1);
-  border-radius:12px;
-  font-size:16px;
-  color:var(--text1);
-  font-family:var(--fb);
-  outline:none;
-  text-align:center;
-  letter-spacing:4px;
-  transition:border-color 0.2s;
-}
-.lock-input:focus{border-color:var(--neon);}
-.lock-btn{
-  padding:16px;
-  background:var(--neon);
-  border:none;border-radius:12px;
-  font-family:var(--fd);font-size:20px;letter-spacing:2px;
-  color:#080810;cursor:pointer;
-  transition:all 0.2s;
-}
-.lock-btn:hover{background:#1AFFAA;transform:translateY(-2px);}
-.lock-err{font-size:11px;color:var(--red);text-align:center;display:none;}
+/* Gallery */
+.gallery-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin:0 18px 10px;border-radius:var(--r2);overflow:hidden;}
+.g-cell{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:30px;position:relative;overflow:hidden;cursor:pointer;background:var(--dark3);transition:opacity 0.15s;}
+.g-cell:hover{opacity:0.8;}
+.g-time{position:absolute;bottom:3px;left:3px;font-size:7px;background:rgba(0,0,0,0.7);color:rgba(255,255,255,0.7);padding:2px 5px;border-radius:3px;font-family:monospace;}
+.filter-tabs{display:flex;background:var(--dark1);border-bottom:1px solid var(--border);padding:0 18px;flex-shrink:0;}
+.ftab{padding:13px 0;font-size:10px;font-weight:700;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;margin-left:18px;background:none;border-top:none;border-right:none;border-left:none;font-family:var(--fb);transition:all 0.15s;text-transform:uppercase;letter-spacing:1.5px;}
+.ftab.active{color:var(--neon);border-bottom-color:var(--neon);}
+.time-chips{display:flex;gap:6px;overflow-x:auto;padding:10px 18px;scrollbar-width:none;}
+.chip{padding:6px 14px;border:1px solid var(--border2);border-radius:20px;font-size:11px;background:var(--dark3);color:var(--text3);cursor:pointer;white-space:nowrap;flex-shrink:0;font-family:var(--fb);}
+.chip.active{border-color:var(--neon);color:var(--neon);background:rgba(0,255,136,0.08);}
+.guest-row-item{background:var(--dark2);border:1px solid var(--border);border-radius:var(--r2);padding:12px 14px;display:flex;align-items:center;gap:12px;cursor:pointer;margin:0 18px 6px;transition:all 0.15s;}
+.guest-row-item.active{border-color:var(--neon);}
+.guest-avatar{width:36px;height:36px;border-radius:50%;background:var(--dark4);border:1px solid var(--border2);display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;}
+.guest-name-txt{font-size:13px;font-weight:500;color:var(--text1);flex:1;}
+.guest-row-item.active .guest-name-txt{color:var(--neon);}
+.guest-count-n{font-family:var(--fd);font-size:18px;color:var(--neon);}
+.live-preview{border-radius:var(--r2);overflow:hidden;aspect-ratio:16/9;position:relative;border:1px solid var(--border);margin:0 18px 10px;}
+.live-grid{display:grid;height:100%;}
+.layout-3x2{grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:2px;}
+.layout-2x2{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(2,1fr);gap:2px;}
+.layout-1x1{grid-template-columns:1fr;}
+.live-cell{display:flex;align-items:center;justify-content:center;font-size:28px;overflow:hidden;background:var(--dark3);}
+.live-overlay{position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,0.8) 0%,transparent 50%);}
+.live-bottom{position:absolute;bottom:10px;left:12px;right:12px;display:flex;justify-content:space-between;align-items:flex-end;}
+.live-event-nm{font-family:var(--fd);font-size:14px;color:var(--text1);}
+.live-logo{font-family:var(--fd);font-size:11px;color:var(--neon);letter-spacing:1px;}
+.layout-btns{display:flex;gap:8px;margin:0 18px 10px;}
+.layout-btn{flex:1;padding:10px;border:1px solid var(--border);border-radius:var(--r1);background:var(--dark3);font-size:11px;font-family:var(--fb);color:var(--text3);cursor:pointer;transition:all 0.15s;text-align:center;}
+.layout-btn.active{border-color:var(--neon);color:var(--neon);background:rgba(0,255,136,0.06);}
+.method-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px;}
+.method-btn{border:1px solid var(--border);border-radius:var(--r2);padding:14px 6px;background:var(--dark3);color:var(--text2);cursor:pointer;font-size:11px;text-align:center;transition:all 0.18s;font-family:var(--fb);}
+.method-btn.active{border-color:var(--neon);color:var(--neon);background:rgba(0,255,136,0.06);}
+.ai-opt{display:flex;align-items:center;gap:12px;padding:13px 0;border-bottom:1px solid var(--border);cursor:pointer;}
+.ai-opt:last-child{border:none;}
+.ai-opt-check{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--text3);display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;transition:all 0.15s;}
+.ai-opt.active .ai-opt-check{background:var(--neon);border-color:var(--neon);color:var(--black);}
+.ai-opt-title{font-size:13px;font-weight:600;color:var(--text1);}
+.ai-opt-sub{font-size:10px;color:var(--text3);margin-top:1px;}
+.ai-opt-price{font-family:var(--fd);font-size:16px;color:var(--neon);margin-right:auto;flex-shrink:0;}
+.theme-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;}
+.style-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;}
+.sel-btn{border:1px solid var(--border);border-radius:var(--r1);padding:10px 4px;font-size:11px;font-family:var(--fb);color:var(--text3);cursor:pointer;background:var(--dark3);transition:all 0.15s;text-align:center;}
+.sel-btn.active{border-color:var(--neon);color:var(--neon);background:rgba(0,255,136,0.06);}
+.clip-preview-box{background:var(--dark2);border:1px solid var(--border);border-radius:var(--r2);padding:18px;display:flex;align-items:center;gap:14px;cursor:pointer;transition:border-color 0.15s;margin:0 18px 10px;}
+.clip-play-btn{width:52px;height:52px;border-radius:50%;border:1.5px solid var(--neon);display:flex;align-items:center;justify-content:center;font-size:20px;color:var(--neon);flex-shrink:0;background:rgba(0,255,136,0.06);}
+.album-preview-strip{display:flex;gap:8px;overflow-x:auto;padding:4px 18px;scrollbar-width:none;}
+.album-pg{flex-shrink:0;width:96px;border:1px solid var(--border);border-radius:var(--r1);overflow:hidden;background:var(--dark3);}
+.album-pg-hdr{font-size:8px;color:var(--text3);text-align:center;padding:5px;border-bottom:1px solid var(--border);letter-spacing:1px;}
+.album-pg-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:3px;}
+.album-pg-cell{aspect-ratio:1;border-radius:3px;background:var(--dark4);display:flex;align-items:center;justify-content:center;font-size:16px;}
+.admin-topbar{background:var(--dark1);padding:12px 16px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border);flex-shrink:0;}
+.admin-logo{font-family:var(--fd);font-size:18px;letter-spacing:1px;color:var(--text1);}
+.admin-logo span{color:var(--neon);}
+.admin-badge{background:rgba(0,255,136,0.1);color:var(--neon);font-size:8px;font-weight:700;padding:3px 10px;border-radius:20px;border:1px solid rgba(0,255,136,0.3);text-transform:uppercase;letter-spacing:1.5px;}
+.admin-tabs{display:flex;overflow-x:auto;background:var(--dark1);border-bottom:1px solid var(--border);padding:0 8px;scrollbar-width:none;flex-shrink:0;}
+.admin-tab{flex:0 0 auto;padding:12px 10px;font-size:9px;font-weight:700;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;background:none;border-top:none;border-right:none;border-left:none;font-family:var(--fb);transition:all 0.15s;text-transform:uppercase;letter-spacing:1px;white-space:nowrap;}
+.admin-tab.active{color:var(--neon);border-bottom-color:var(--neon);}
+.stat-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:0 18px 10px;}
+.stat-card{background:var(--dark2);border:1px solid var(--border);border-radius:var(--r2);padding:14px;text-align:center;}
+.stat-card-n{font-family:var(--fd);font-size:24px;letter-spacing:1px;color:var(--neon);}
+.stat-card-l{font-size:9px;color:var(--text3);text-transform:uppercase;letter-spacing:1.5px;margin-top:3px;}
+.table-row{display:flex;justify-content:space-between;align-items:center;padding:11px 0;border-bottom:1px solid var(--border);cursor:pointer;}
+.table-row:last-child{border:none;}
+.rev-bar-bg{flex:1;height:4px;background:var(--dark4);border-radius:2px;overflow:hidden;}
+.rev-bar-fill{height:100%;background:var(--neon);border-radius:2px;}
+.qr-scan-area{width:100%;aspect-ratio:1;background:var(--dark2);border-radius:var(--r3);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;margin-bottom:14px;position:relative;overflow:hidden;border:1px solid var(--border);}
+.scan-line{position:absolute;width:70%;height:2px;background:var(--neon);box-shadow:0 0 8px var(--neon);animation:scan 2.5s ease-in-out infinite;}
+@keyframes scan{0%,100%{top:15%;}50%{top:80%;}}
+.code-inp{width:100%;padding:15px;border:1px solid var(--border);border-radius:var(--r2);font-size:22px;font-family:var(--fd);letter-spacing:8px;background:var(--dark3);color:var(--text1);outline:none;text-align:center;margin-bottom:10px;transition:all 0.18s;}
+.code-inp:focus{border-color:var(--neon);box-shadow:0 0 0 3px rgba(0,255,136,0.1);}
+.divider-line{display:flex;align-items:center;gap:12px;margin-bottom:14px;font-size:11px;color:var(--text3);}
+.div-l{flex:1;height:0.5px;background:var(--border);}
+.qr-box{display:flex;flex-direction:column;align-items:center;gap:10px;padding:10px 0;}
+.link-row{display:flex;gap:8px;margin:0 18px 8px;}
+.link-inp{flex:1;padding:11px 12px;border:1px solid var(--border);border-radius:var(--r2);font-size:11px;background:var(--dark3);color:var(--text3);outline:none;direction:ltr;font-family:monospace;}
+.copy-btn{padding:11px 14px;border:1px solid var(--border);border-radius:var(--r2);background:var(--dark3);font-size:11px;color:var(--text2);cursor:pointer;white-space:nowrap;transition:all 0.15s;font-family:var(--fb);}
+.copy-btn.copied{background:rgba(0,255,136,0.08);color:var(--neon);border-color:rgba(0,255,136,0.3);}
+.share-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:10px 0 0;}
+.share-btn{padding:11px;border:1px solid var(--border);border-radius:var(--r2);background:var(--dark3);font-size:11px;color:var(--text2);cursor:pointer;transition:all 0.15s;font-family:var(--fb);}
+.share-btn.wa{background:rgba(37,211,102,0.05);border-color:rgba(37,211,102,0.25);color:#25D366;}
+.share-btn:active{border-color:var(--neon);color:var(--neon);}
+.stor-bar{height:10px;background:var(--dark4);border-radius:5px;overflow:hidden;}
+.stor-fill{height:100%;border-radius:5px;transition:width 0.5s;}
+.footer{padding:20px;text-align:center;font-size:9px;color:var(--text3);letter-spacing:1px;border-top:1px solid var(--border);margin-top:10px;}
 
-/* ── MAIN PANEL ── */
-#panel{
-  min-height:100vh;
-  display:none;
-  flex-direction:column;
-}
-#panel.visible{display:flex;}
+/* Bokeh / blur layer — FIX for background blur on zoom */
+#bokeh-canvas{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;opacity:0;transition:opacity 0.3s;}
 
-/* Header */
-.hdr{
-  display:flex;align-items:center;justify-content:space-between;
-  padding:20px 32px;
-  border-bottom:1px solid rgba(255,255,255,0.06);
-  background:var(--dark1);
-  position:sticky;top:0;z-index:10;
-}
-.hdr-logo{font-family:var(--fd);font-size:24px;letter-spacing:3px;}
-.hdr-logo span{color:var(--neon);}
-.hdr-badge{
-  font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;
-  background:var(--neon2);color:var(--neon);
-  border:1px solid rgba(0,255,136,0.25);
-  border-radius:20px;padding:4px 12px;
-}
-.hdr-time{font-size:11px;color:var(--text3);}
+/* FIX: Watermark for free tier */
+.watermark-overlay{position:absolute;bottom:8px;right:8px;z-index:6;pointer-events:none;}
+.watermark-overlay span{font-family:var(--fd);font-size:11px;letter-spacing:2px;color:rgba(255,255,255,0.35);text-shadow:0 1px 3px rgba(0,0,0,0.5);}
 
-/* Content */
-.content{
-  flex:1;padding:32px;
-  max-width:1200px;margin:0 auto;width:100%;
+@media (orientation: landscape) {
+  .app{max-width:100vw !important;}
+  #s-camera{max-width:100vw !important;width:100vw !important;height:100dvh !important;position:relative !important;}
+  #s-camera .viewfinder{position:fixed !important;inset:0 !important;width:100vw !important;height:100dvh !important;z-index:0 !important;}
+  /* topbar — שקוף בראש */
+  #s-camera .cam-topbar{position:fixed !important;top:0 !important;left:0 !important;right:0 !important;z-index:10 !important;padding:4px 16px !important;background:rgba(0,0,0,0.35) !important;backdrop-filter:blur(4px);}
+  /* פקדים — בתחתית שקוף, לא חוסמים */
+  #s-camera .cam-controls{position:fixed !important;bottom:0 !important;left:0 !important;right:0 !important;z-index:10 !important;padding:4px 32px 6px !important;background:rgba(0,0,0,0.35) !important;backdrop-filter:blur(4px);}
+  /* chips — מוסתרות בלרוחב, רק בלחיצה על ⚙ */
+  #s-camera .cam-settings{position:fixed !important;bottom:60px !important;left:0 !important;right:0 !important;z-index:10 !important;background:rgba(0,0,0,0.55) !important;max-height:0 !important;overflow:hidden !important;transition:max-height 0.3s !important;padding:0 !important;}
+  #s-camera .cam-settings.open{max-height:60px !important;padding:6px 12px !important;}
+  /* info bar — מוסתר */
+  #s-camera .cam-info-bar{display:none !important;}
+  #s-camera .cam-mode-tabs{position:fixed !important;bottom:54px !important;left:50% !important;transform:translateX(-50%) !important;z-index:10 !important;background:rgba(0,0,0,0.35) !important;border-radius:20px !important;padding:3px 12px !important;}
+  #s-camera .cam-up-bar{display:none !important;}
+  #s-camera #cam-stor-bar{display:none !important;}
+  #s-camera #cam-sig{position:fixed !important;top:40px !important;left:0 !important;right:0 !important;z-index:10 !important;}
+  #landscape-warn{display:none !important;}
+  /* כפתור הגדרות בלרוחב */
+  #landscape-settings-btn{display:flex !important;}
 }
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.25;}}
+@keyframes spin{to{transform:rotate(360deg);}}
+.spinner{width:20px;height:20px;border:2px solid var(--border2);border-top-color:var(--neon);border-radius:50%;animation:spin 0.7s linear infinite;flex-shrink:0;}
 
-/* Section title */
-.sec-title{
-  font-family:var(--fd);font-size:13px;letter-spacing:3px;
-  color:var(--text3);text-transform:uppercase;
-  margin-bottom:16px;padding-bottom:8px;
-  border-bottom:1px solid rgba(255,255,255,0.06);
-}
-
-/* Grid */
-.grid{
-  display:grid;
-  grid-template-columns:repeat(auto-fill,minmax(200px,1fr));
-  gap:12px;
-  margin-bottom:40px;
-}
-
-/* Tile */
-.tile{
-  background:var(--dark2);
-  border:1px solid rgba(255,255,255,0.07);
-  border-radius:16px;
-  padding:24px 20px;
-  cursor:pointer;
-  transition:all 0.2s;
-  display:flex;flex-direction:column;gap:10px;
-  position:relative;
-  overflow:hidden;
-  text-decoration:none;
-}
-.tile::before{
-  content:'';position:absolute;
-  top:0;left:0;right:0;height:1px;
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,0.08),transparent);
-}
-.tile:hover{
-  border-color:var(--neon);
-  background:var(--dark3);
-  transform:translateY(-3px);
-  box-shadow:0 8px 32px rgba(0,255,136,0.1);
-}
-.tile:active{transform:translateY(0);}
-
-.tile-icon{font-size:28px;line-height:1;}
-.tile-name{
-  font-family:var(--fd);font-size:18px;letter-spacing:1px;
-  color:var(--text1);
-}
-.tile-desc{font-size:11px;color:var(--text3);line-height:1.5;}
-.tile-badge{
-  position:absolute;top:12px;left:12px;
-  font-size:8px;font-weight:700;letter-spacing:1px;text-transform:uppercase;
-  padding:2px 8px;border-radius:10px;
-}
-.tile-badge.admin{background:rgba(0,255,136,0.1);color:var(--neon);border:1px solid rgba(0,255,136,0.2);}
-.tile-badge.cloud{background:rgba(59,130,246,0.1);color:var(--blue);border:1px solid rgba(59,130,246,0.2);}
-.tile-badge.ext{background:rgba(255,184,0,0.1);color:var(--amber);border:1px solid rgba(255,184,0,0.2);}
-
-/* Iframe panel */
-.iframe-wrap{
-  display:none;
-  position:fixed;inset:0;z-index:50;
-  flex-direction:column;
-  background:var(--bg);
-}
-.iframe-wrap.open{display:flex;}
-.iframe-bar{
-  display:flex;align-items:center;gap:12px;
-  padding:10px 20px;
-  background:var(--dark1);
-  border-bottom:1px solid rgba(255,255,255,0.06);
-  flex-shrink:0;
-}
-.iframe-title{font-family:var(--fd);font-size:16px;letter-spacing:1px;color:var(--text1);flex:1;}
-.iframe-close{
-  background:rgba(255,59,92,0.1);border:1px solid rgba(255,59,92,0.3);
-  color:var(--red);border-radius:8px;padding:6px 14px;
-  font-size:12px;font-weight:700;cursor:pointer;font-family:var(--fb);
-  transition:all 0.15s;
-}
-.iframe-close:hover{background:rgba(255,59,92,0.2);}
-iframe{flex:1;border:none;width:100%;height:100%;}
-
-/* Divider */
-.divider{height:1px;background:rgba(255,255,255,0.05);margin:8px 0 32px;}
-
-/* Footer */
-.footer{
-  padding:20px 32px;
-  border-top:1px solid rgba(255,255,255,0.05);
-  font-size:10px;color:var(--text3);
-  display:flex;justify-content:space-between;
-  letter-spacing:1px;
-}
+.screen{display:none;}
+.screen.active{display:block;}
+#toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--dark3);border:1px solid var(--neon);color:var(--text1);padding:12px 22px;border-radius:40px;font-size:13px;z-index:9999;opacity:0;pointer-events:none;transition:all .25s;max-width:92vw;text-align:center;}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+#device-lock{position:fixed;inset:0;z-index:10000;background:rgba(8,8,16,.97);display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:2rem;text-align:center;}
 </style>
 </head>
 <body>
-
-<!-- LOCK SCREEN — מחשב בלבד -->
-<div id="lock">
-  <div>
-    <div class="lock-logo">MOMEN<span>PIX</span></div>
-    <div class="lock-sub" style="text-align:center;margin-top:6px;">לוח בקרה · עוזי סלוק</div>
+<div id="s-admin" class="screen active">
+  <div id="adm-login-view" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:2rem;min-height:100dvh;">
+    <div style="font-family:var(--fd);font-size:32px;letter-spacing:2px;color:var(--text1);">MOMEN<span style="color:var(--neon);">PIX</span></div>
+    <div style="font-size:10px;color:var(--text3);letter-spacing:3px;text-transform:uppercase;">מנהל מערכת</div>
+    <div class="card" style="width:100%;max-width:360px;margin:0;">
+      <div class="card-label">כניסה מאובטחת</div>
+      <div class="field"><label>אימייל</label><input type="email" id="adm-email" autocomplete="username" data-testid="adm-email" placeholder="admin@example.com" onkeydown="if(event.key==='Enter')doAdmLogin()"/></div>
+      <div class="field"><label>סיסמה</label><input type="password" id="adm-pass" autocomplete="current-password" data-testid="adm-pass" placeholder="••••••••" onkeydown="if(event.key==='Enter')doAdmLogin()"/></div>
+      <div id="adm-err" class="note note-warn" style="display:none;margin-bottom:8px;">סיסמה שגויה</div>
+      <button class="btn-primary" style="margin:10px 0 0;width:100%;" onclick="doAdmLogin()">כניסה →</button>
+      <button class="btn-ghost" id="btn-biometric-admin" data-testid="btn-biometric-admin" style="display:none;width:100%;" onclick="admBioLogin()">👆 פתיחה בטביעת אצבע / פנים</button>
+      <div style="font-size:11px;color:var(--text3);text-align:center;margin-top:8px;">הכניסה מותרת רק לחשבון עם הרשאת מנהל מערכת מאומתת בשרת.</div>
+    </div>
+    <div class="footer" style="border:none;">© 2026 Momenpix · כל הזכויות שמורות</div>
   </div>
-  <div class="lock-input-wrap">
-    <input class="lock-input" type="password" id="lock-pass" placeholder="••••••••"
-      onkeydown="if(event.key==='Enter')unlock()"/>
-    <button class="lock-btn" onclick="unlock()">כניסה →</button>
-    <button class="lock-btn" id="bio-btn" onclick="tryBiometric()" style="display:none;background:var(--dark3);color:var(--neon);border:1px solid rgba(0,255,136,0.3);margin-top:4px;">☝ כניסה ביומטרית</button>
-    <div class="lock-err" id="lock-err">⚠ סיסמה שגויה</div>
+  <div id="adm-dash" style="display:none;flex-direction:column;height:100dvh;overflow:hidden;">
+    <div class="admin-topbar">
+      <button class="back-btn" id="adm-back-btn" aria-label="חזרה לרשימה" onclick="admBack()" style="margin-left:10px;display:none;">‹</button>
+      <div class="admin-logo">MOMEN<span>PIX</span></div>
+      <div class="admin-badge">ADMIN</div>
+      <div style="display:flex;align-items:center;gap:10px;">
+        <div style="font-size:10px;color:var(--text3);">עוזי סלוק</div>
+        <button onclick="admLogout()" style="background:var(--dark3);border:1px solid var(--border2);border-radius:var(--r1);padding:6px 12px;color:var(--neon);font-size:12px;cursor:pointer;">יציאה</button>
+        <div id="adm-notif" style="width:8px;height:8px;border-radius:50%;background:var(--red);display:none;animation:pulse 1s infinite;"></div>
+      </div>
+    </div>
+    <div class="admin-tabs">
+      <button class="admin-tab active" onclick="admTab('events',this)">אירועים</button>
+      <button class="admin-tab" onclick="admTab('clients',this)">לקוחות</button>
+      <button class="admin-tab" onclick="admTab('revenue',this)">הכנסות</button>
+      <button class="admin-tab" onclick="admTab('storage',this)">אחסון</button>
+      <button class="admin-tab" onclick="admTab('alerts',this)">התראות</button>
+      <button class="admin-tab" onclick="admTab('reports',this)">דוחות</button>
+      <button class="admin-tab" onclick="admTab('settings',this)">הגדרות</button>
+      <button class="admin-tab" onclick="admTab('links',this)">קישורים</button>
+    </div>
+    <div class="scroll" style="flex:1;" id="adm-body"></div>
   </div>
 </div>
 
-<!-- MAIN PANEL -->
-<div id="panel">
-
-  <div class="hdr">
-    <div class="hdr-logo">MOMEN<span>PIX</span></div>
-    <div class="hdr-badge">ADMIN PANEL</div>
-    <div class="hdr-time" id="hdr-time"></div>
-  </div>
-
-  <div class="content">
-
-    <!-- אפליקציה -->
-    <div class="sec-title">האפליקציה</div>
-    <div class="grid">
-
-      <div class="tile" onclick="openFrame('דף הבית','https://usellouk-bot.github.io/snaptogether2/')">
-        <span class="tile-badge admin">APP</span>
-        <div class="tile-icon">🏠</div>
-        <div class="tile-name">דף הבית</div>
-        <div class="tile-desc">דף הבית של האפליקציה</div>
-      </div>
-
-      <div class="tile" onclick="openExt('https://usellouk-bot.github.io/snaptogether2/?screen=admin')">
-        <span class="tile-badge admin">ADMIN</span>
-        <div class="tile-icon">⚙️</div>
-        <div class="tile-name">מנהל מערכת</div>
-        <div class="tile-desc">דשבורד מנהל — אירועים, לקוחות, הכנסות</div>
-      </div>
-
-      <div class="tile" onclick="openFrameAndNav('כניסת אורח','https://usellouk-bot.github.io/snaptogether2/','guest')">
-        <span class="tile-badge admin">APP</span>
-        <div class="tile-icon">📷</div>
-        <div class="tile-name">כניסת אורח</div>
-        <div class="tile-desc">מסך כניסה כמו שאורח מצלם רואה</div>
-      </div>
-
-      <div class="tile" onclick="openFrameAndNav('צור אירוע','https://usellouk-bot.github.io/snaptogether2/','create')">
-        <span class="tile-badge admin">APP</span>
-        <div class="tile-icon">✨</div>
-        <div class="tile-name">צור אירוע</div>
-        <div class="tile-desc">פתיחת אירוע חדש ישירות</div>
-      </div>
-
-    </div>
-
-    <div class="divider"></div>
-
-    <!-- ענן ושירותים -->
-    <div class="sec-title">ענן ושירותים</div>
-    <div class="grid">
-
-      <div class="tile" onclick="openExt('https://cloudinary.com/console/dufzgvkzi/media_library')">
-        <span class="tile-badge cloud">CLOUD</span>
-        <div class="tile-icon">☁️</div>
-        <div class="tile-name">Cloudinary</div>
-        <div class="tile-desc">ניהול תמונות וסרטונים בענן · dufzgvkzi</div>
-      </div>
-
-      <div class="tile" onclick="openExt('https://console.firebase.google.com')">
-        <span class="tile-badge cloud">DB</span>
-        <div class="tile-icon">🔥</div>
-        <div class="tile-name">Firebase</div>
-        <div class="tile-desc">מסד נתונים · אימות · ניתוח נתונים</div>
-      </div>
-
-      <div class="tile" onclick="openExt('https://github.com/usellouk-bot/snaptogether2')">
-        <span class="tile-badge cloud">CODE</span>
-        <div class="tile-icon">💻</div>
-        <div class="tile-name">GitHub</div>
-        <div class="tile-desc">קוד המקור · עדכונים · גרסאות</div>
-      </div>
-
-      <div class="tile" onclick="openExt('https://mail.google.com/mail/u/0/?authuser=snaptogether.il@gmail.com')">
-        <span class="tile-badge cloud">MAIL</span>
-        <div class="tile-icon">✉️</div>
-        <div class="tile-name">מייל עסקי</div>
-        <div class="tile-desc">snaptogether.il@gmail.com</div>
-      </div>
-
-    </div>
-
-    <div class="divider"></div>
-
-    <!-- קישורים מהירים לטלפון -->
-    <div class="sec-title">קישורים מהירים — שמור בטלפון</div>
-    <div class="grid">
-
-      <div class="tile" onclick="copyText('https://usellouk-bot.github.io/snaptogether2/')">
-        <span class="tile-badge admin">APP</span>
-        <div class="tile-icon">📱</div>
-        <div class="tile-name">האפליקציה</div>
-        <div class="tile-desc">העתק קישור לאפליקציה לשמירה בטלפון</div>
-      </div>
-
-      <div class="tile" onclick="copyText('https://usellouk-bot.github.io/snaptogether2/admin.html')">
-        <span class="tile-badge admin">ADMIN</span>
-        <div class="tile-icon">🔐</div>
-        <div class="tile-name">לוח בקרה</div>
-        <div class="tile-desc">העתק קישור ללוח הבקרה לשמירה בטלפון</div>
-      </div>
-
-      <div class="tile" onclick="openExt('https://usellouk-bot.github.io/snaptogether2/?screen=admin')">
-        <span class="tile-badge admin">SECRET</span>
-        <div class="tile-icon">⚙️</div>
-        <div class="tile-name">מנהל ישיר</div>
-        <div class="tile-desc">כניסה ישירה לדשבורד מנהל</div>
-      </div>
-
-    </div>
-
-    <div class="divider"></div>
-
-    <!-- כלים -->
-    <div class="sec-title">כלים וניהול</div>
-    <div class="grid">
-
-      <div class="tile" onclick="openExt('https://usellouk-bot.github.io/snaptogether2/admin.html')">
-        <span class="tile-badge ext">TOOL</span>
-        <div class="tile-icon">📱</div>
-        <div class="tile-name">דף זה בטלפון</div>
-        <div class="tile-desc">פתח לוח הבקרה בטלפון · נדרש קוד כניסה</div>
-      </div>
-
-      <div class="tile" onclick="copyText('https://usellouk-bot.github.io/snaptogether2')">
-        <span class="tile-badge ext">SHARE</span>
-        <div class="tile-icon">🔗</div>
-        <div class="tile-name">העתק קישור</div>
-        <div class="tile-desc">קישור לאפליקציה — לשיתוף מהיר</div>
-      </div>
-
-      <div class="tile" onclick="openExt('https://pwabuilder.com')">
-        <span class="tile-badge ext">BUILD</span>
-        <div class="tile-icon">📦</div>
-        <div class="tile-name">PWABuilder</div>
-        <div class="tile-desc">המרה ל-APK / iOS App</div>
-      </div>
-
-      <div class="tile" onclick="showToast('Analytics דורש הגדרה ראשונית — צור Property ב-analytics.google.com')">
-        <span class="tile-badge ext">DATA</span>
-        <div class="tile-icon">📊</div>
-        <div class="tile-name">Analytics</div>
-        <div class="tile-desc">דורש הגדרה ראשונית — לחץ לפרטים</div>
-      </div>
-
-    </div>
-
-  </div>
-
-  <div class="footer">
-    <span>© 2026 Momenpix · עוזי סלוק · לשימוש פנימי בלבד</span>
-    <span id="footer-date"></span>
-  </div>
-
+<div id="device-lock">
+  <div style="font-family:var(--fd);font-size:34px;letter-spacing:2px;">MOMEN<span style="color:var(--neon);">PIX</span></div>
+  <div style="font-size:14px;color:var(--text2);">הדף הנפרד נעול במכשיר הזה</div>
+  <div id="device-lock-err" class="note note-warn" style="display:none;max-width:360px;"></div>
+  <button class="btn-primary" style="width:min(320px,90vw);" onclick="unlockWithBiometric()">👆 פתיחה בטביעת אצבע / פנים</button>
+  <button class="btn-ghost" style="width:min(320px,90vw);" onclick="biometricFallbackToPassword()">כניסה עם סיסמה</button>
 </div>
-
-<!-- IFRAME PANEL -->
-<div class="iframe-wrap" id="iframe-wrap">
-  <div class="iframe-bar">
-    <button class="iframe-close" onclick="closeFrame()">✕ סגור</button>
-    <div class="iframe-title" id="iframe-title"></div>
-    <div style="font-size:10px;color:var(--text3);" id="iframe-url"></div>
-  </div>
-  <iframe id="main-iframe" src="" allow="camera;microphone"></iframe>
-</div>
-
+<div id="toast"></div>
 <script>
-const PASS = 'Uzi2026!';
-const isMobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
-
-// ── זיהוי ביומטרי (WebAuthn) ──
-async function tryBiometric(){
-  if(!window.PublicKeyCredential) return false;
-  try{
-    const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
-    if(!available) return false;
-    const stored = localStorage.getItem('mp_cred_id');
-    if(!stored) return false;
-    const credId = Uint8Array.from(atob(stored), c=>c.charCodeAt(0));
-    const challenge = crypto.getRandomValues(new Uint8Array(32));
-    const assertion = await navigator.credentials.get({
-      publicKey:{
-        challenge,
-        allowCredentials:[{type:'public-key', id:credId}],
-        userVerification:'required',
-        timeout:60000
-      }
-    });
-    if(assertion){
-      document.getElementById('lock').classList.add('hidden');
-      showPanel();
-      return true;
-    }
-  } catch(e){}
-  return false;
+const FB_CONFIG={
+  apiKey:"AIzaSyCORjl88oI1g9Y-ZQ7snYetUQuzDbeZS3E",
+  authDomain:"snaptogether-e3fbf.firebaseapp.com",
+  projectId:"snaptogether-e3fbf",
+  storageBucket:"snaptogether-e3fbf.firebasestorage.app",
+  messagingSenderId:"461355580405",
+  appId:"1:461355580405:web:10eb2bc5929c2ace4e3ebc"
+};
+firebase.initializeApp(FB_CONFIG);
+const db=firebase.firestore();
+const auth=firebase.auth();
+// ── XSS: escape מרכזי לכל נתון משתמש שמוכנס ל-innerHTML ──
+function esc(v){
+  return String(v==null?'':v)
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
+// ארגומנט מחרוזת בטוח בתוך כפתור עם מטפל inline: esc() לבד לא מספיק כי הדפדפן
+// מפענח &#39; חזרה לגרש לפני הרצת ה-JS. מקודדים באחוזים ומפענחים בקריאה.
+function escJsArg(v){return encodeURIComponent(String(v==null?'':v)).replace(/'/g,'%27');}
 
-// ── רישום ביומטרי ──
-async function registerBiometric(){
-  if(!window.PublicKeyCredential) return;
-  try{
-    const challenge = crypto.getRandomValues(new Uint8Array(32));
-    const userId = crypto.getRandomValues(new Uint8Array(16));
-    const cred = await navigator.credentials.create({
-      publicKey:{
-        challenge,
-        rp:{name:'Momenpix', id:location.hostname},
-        user:{id:userId, name:'uzi', displayName:'עוזי סלוק'},
-        pubKeyCredParams:[{type:'public-key', alg:-7},{type:'public-key', alg:-257}],
-        authenticatorSelection:{
-          authenticatorAttachment:'platform',
-          userVerification:'required',
-          residentKey:'preferred'
-        },
-        timeout:60000
-      }
-    });
-    if(cred){
-      const credId = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
-      localStorage.setItem('mp_cred_id', credId);
-      showToast('✓ זיהוי ביומטרי נרשם בהצלחה!');
-    }
-  } catch(e){
-    showToast('⚠ לא הצליח לרשום זיהוי ביומטרי');
+// ── הרשאת אדמין: רק אימות שרת ──
+// הדגל חי בזיכרון בלבד ונקבע רק אחרי בדיקה מול השרת:
+// custom claim admin:true בטוקן, או מסמך admins/{uid} ב-Firestore.
+// sessionStorage/localStorage/DB role/postMessage לעולם לא מעניקים אדמין.
+let _adminVerifiedUid=null;
+function clearAdminSession(){
+  _adminVerifiedUid=null;
+  try{sessionStorage.removeItem('mp_admin_session');sessionStorage.removeItem('mp_admin_email');}catch(e){}
+  try{localStorage.removeItem('mp_admin_session');localStorage.removeItem('mp_admin_email');}catch(e){}
+}
+function verifyAdminAccess(user){
+  var u=user||mpCurrentUser;
+  if(!u||u.isAnonymous){_adminVerifiedUid=null;return Promise.resolve(false);}
+  var uid=u.uid;
+  function grant(ok){
+    // המשתמש התחלף באמצע הבדיקה — לא מעניקים לדגל של מישהו אחר
+    if(!mpCurrentUser||mpCurrentUser.uid!==uid){_adminVerifiedUid=null;return false;}
+    _adminVerifiedUid=ok?uid:null;
+    return !!ok;
   }
-}
-
-function offerBiometric(){
-  const t = document.createElement('div');
-  t.style.cssText='position:fixed;bottom:32px;left:50%;transform:translateX(-50%);background:#1E1E36;border:1px solid #00FF88;color:#F0F0FF;padding:14px 20px;border-radius:16px;font-size:13px;z-index:9999;font-family:Plus Jakarta Sans,sans-serif;display:flex;gap:12px;align-items:center;max-width:90vw;';
-  const span = document.createElement('span');
-  span.textContent = 'הפעל כניסה ביומטרית?';
-  const btnYes = document.createElement('button');
-  btnYes.textContent = 'כן';
-  btnYes.style.cssText = 'background:#00FF88;border:none;border-radius:8px;padding:6px 14px;font-size:12px;font-weight:700;color:#080810;cursor:pointer;';
-  btnYes.onclick = function(){ registerBiometric(); t.remove(); };
-  const btnNo = document.createElement('button');
-  btnNo.textContent = 'לא';
-  btnNo.style.cssText = 'background:transparent;border:1px solid rgba(255,255,255,0.2);border-radius:8px;padding:6px 14px;font-size:12px;color:#BBBBDD;cursor:pointer;';
-  btnNo.onclick = function(){ t.remove(); };
-  t.appendChild(span); t.appendChild(btnYes); t.appendChild(btnNo);
-  document.body.appendChild(t);
-  setTimeout(()=>{ if(t.parentNode) t.remove(); }, 8000);
-}
-
-// ── כניסה עם סיסמה ──
-function unlock(){
-  const pass = document.getElementById('lock-pass').value;
-  if(pass === PASS){
-    document.getElementById('lock').classList.add('hidden');
-    if(isMobile && window.PublicKeyCredential && !localStorage.getItem('mp_cred_id')){
-      setTimeout(async()=>{
-        const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(()=>false);
-        if(available){ showToast('💡 רוצה להיכנס בפעם הבאה עם טביעת אצבע?'); setTimeout(()=>offerBiometric(), 1500); }
-      }, 500);
-    }
-    showPanel();
-  } else {
-    const err = document.getElementById('lock-err');
-    err.style.display = 'block';
-    document.getElementById('lock-pass').value = '';
-    document.getElementById('lock-pass').focus();
-    setTimeout(()=>err.style.display='none', 3000);
-  }
-}
-
-function showPanel(){
-  const panel = document.getElementById('panel');
-  panel.classList.add('visible');
-  updateTime();
-  setInterval(updateTime, 1000);
-}
-
-function updateTime(){
-  const now = new Date();
-  const time = now.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
-  const date = now.toLocaleDateString('he-IL',{weekday:'long',day:'numeric',month:'long'});
-  document.getElementById('hdr-time').textContent = time;
-  document.getElementById('footer-date').textContent = date;
-}
-
-// ── פתיחת דף עם ניווט לדף ספציפי אחרי טעינה ──
-function openFrameAndNav(title, url, screen){
-  // שמור session admin ב-sessionStorage כדי שה-iframe יזהה
-  sessionStorage.setItem('mp_admin_session','1');
-  openFrame(title, url);
-  const iframe=document.getElementById('main-iframe');
-  iframe.onload=()=>{
-    try{
-      // שלח הודעה ל-iframe עם postMessage
-      iframe.contentWindow.postMessage({
-        type:'MP_ADMIN_NAV',
-        screen: screen
-      }, 'https://usellouk-bot.github.io');
-    } catch(e){}
-    iframe.onload=null;
-  };
-}
-
-// ── פתיחת דף בתוך iframe ──
-function openFrame(title, url){
-  sessionStorage.setItem('mp_admin_session','1');
-  document.getElementById('iframe-title').textContent = title;
-  document.getElementById('iframe-url').textContent = url;
-  document.getElementById('main-iframe').src = url;
-  document.getElementById('iframe-wrap').classList.add('open');
-}
-
-function closeFrame(){
-  document.getElementById('iframe-wrap').classList.remove('open');
-  document.getElementById('main-iframe').src = '';
-}
-
-// ── פתיחת קישור חיצוני ──
-function openExt(url){
-  window.open(url, '_blank');
-}
-
-// ── העתקת טקסט ──
-function copyText(txt){
-  navigator.clipboard.writeText(txt).then(()=>{
-    showToast('✓ קישור הועתק!');
-  }).catch(()=>{
-    showToast('⚠ לא הצליח להעתיק');
+  var claimCheck=(typeof u.getIdTokenResult==='function')
+    ? u.getIdTokenResult().then(function(r){return !!(r&&r.claims&&r.claims.admin===true);}).catch(function(){return false;})
+    : Promise.resolve(false);
+  return claimCheck.then(function(hasClaim){
+    if(hasClaim) return grant(true);
+    // בדיקת קריאה של מסמך admins/{uid} של עצמו — החוקים מתירים רק את זה
+    return db.collection('admins').doc(uid).get()
+      .then(function(doc){return grant(!!(doc&&doc.exists&&(!doc.data()||doc.data().active!==false)));})
+      .catch(function(){return grant(false);});
   });
 }
 
-// ── Toast ──
-function showToast(msg){
-  const t = document.createElement('div');
-  t.textContent = msg;
-  t.style.cssText = 'position:fixed;bottom:32px;left:50%;transform:translateX(-50%);background:#1E1E36;border:1px solid #00FF88;color:#F0F0FF;padding:10px 24px;border-radius:40px;font-size:13px;z-index:9999;font-family:"Plus Jakarta Sans",sans-serif;';
-  document.body.appendChild(t);
-  setTimeout(()=>t.remove(), 2500);
+
+// דשבורד מנהל מערכת — דף נפרד בלבד, רק לעוזי.
+// אין כאן קישור מהאפליקציה הציבורית ואין סיסמה קבועה בקוד.
+// ההגנה האמיתית היא אימות שרת: חשבון Firebase + admins/{uid} פעיל או claim.
+let mpCurrentUser=null;
+let mpAuthReady=false;
+const DB={users:[],events:[],currentUser:null,notifications:[]};
+function saveDB(){/* נתוני לקוחות לא נשמרים במטמון המכשיר */}
+let toastTimer;
+function toast(msg,dur=3000){
+  const t=document.getElementById('toast');
+  if(!t)return;
+  t.textContent=msg;t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>t.classList.remove('show'),dur);
+}
+function signInWithEmail(email,password){return auth.signInWithEmailAndPassword(email,password);}
+function clearLocalAccountCache(){
+  try{
+    DB.events=[];DB.users=[];DB.currentUser=null;DB.notifications=[];
+    ['st_events','st_users','st_user','mp_firebase_uid','mp_admin_session','mp_admin_email'].forEach(function(k){localStorage.removeItem(k);sessionStorage.removeItem(k);});
+    Object.keys(localStorage).filter(function(k){return k.indexOf('st_photos_')===0||k.indexOf('st_scenarios_')===0;}).forEach(function(k){localStorage.removeItem(k);});
+    try{_admData={events:[],users:[],photoCounts:{},loadedAt:0,error:''};_admSearch='';}catch(e){}
+    ['adm-pass','adm-oldpass','adm-newpass','adm-newpass2'].forEach(function(id){const el=document.getElementById(id);if(el)el.value='';});
+    const body=document.getElementById('adm-body');if(body)body.innerHTML='';
+  }catch(e){}
+}
+function mpSignOut(){
+  clearAdminSession();
+  _biometricUnlockedUid=null;
+  return auth.signOut().then(function(){mpCurrentUser=null;clearLocalAccountCache();});
+}
+function secureRandomCode(len){
+  var chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',out='';
+  try{var buf=new Uint32Array(len);crypto.getRandomValues(buf);for(var i=0;i<len;i++)out+=chars[buf[i]%chars.length];}
+  catch(e){for(var j=0;j<len;j++)out+=chars[Math.floor(Math.random()*chars.length)];}
+  return out;
+}
+function makeCode(){return 'ST'+secureRandomCode(8);}
+function eventWindowMs(date,startTime,endTime){
+  if(!date||!startTime||!endTime)return {startMs:null,endMs:null};
+  const start=new Date(date+'T'+startTime+':00');
+  let end=new Date(date+'T'+endTime+':00');
+  if(isNaN(start.getTime())||isNaN(end.getTime()))return {startMs:null,endMs:null};
+  if(end.getTime()<=start.getTime())end.setDate(end.getDate()+1);
+  return {startMs:start.getTime(),endMs:end.getTime()};
+}
+function stampEventWindow(ev){
+  if(!ev)return ev;
+  const w=eventWindowMs(ev.date,ev.startTime,ev.endTime);
+  ev.startMs=w.startMs;ev.endMs=w.endMs;
+  if(ev.originalDate&&!ev.originalStartMs){
+    const ow=eventWindowMs(ev.originalDate,ev.originalStartTime||ev.startTime,ev.originalEndTime||ev.endTime);
+    ev.originalStartMs=ow.startMs;ev.originalEndMs=ow.endMs;
+  }
+  return ev;
+}
+async function fbGetEvent(code){
+  try{const doc=await db.collection('events').doc(code).get();return doc.exists?doc.data():null;}
+  catch(e){return null;}
+}
+async function deleteDocsChunked(refs){
+  let done=0;
+  for(let i=0;i<refs.length;i+=400){
+    const chunk=refs.slice(i,i+400);
+    if(db.batch){
+      const batch=db.batch();chunk.forEach(function(ref){batch.delete(ref);});await batch.commit();
+    }else{
+      await Promise.all(chunk.map(function(ref){return ref.delete();}));
+    }
+    done+=chunk.length;
+  }
+  return done;
+}
+async function deleteAllDocsInCollection(colRef){
+  let total=0;
+  for(let guard=0;guard<1000;guard++){
+    const snap=await colRef.limit(400).get();
+    if(!snap.docs||snap.docs.length===0)break;
+    const n=await deleteDocsChunked(snap.docs.map(d=>d.ref));
+    if(n===0)throw new Error('delete made no progress');
+    total+=n;
+    if(snap.docs.length<400)break;
+  }
+  return total;
+}
+async function deleteAllPhotoDocs(code){
+  return deleteAllDocsInCollection(db.collection('events').doc(code).collection('photos'));
+}
+async function deleteEventFully(code){
+  const evRef=db.collection('events').doc(code);
+  for(const sub of ['photos','managers','invites','messages','auditLog']){
+    await deleteAllDocsInCollection(evRef.collection(sub));
+  }
+  await evRef.delete();
+  DB.events=DB.events.filter(e=>e.code!==code);
+  localStorage.removeItem('st_photos_'+code);
+  localStorage.removeItem('st_scenarios_'+code);
+}
+function clearAllLocalData(){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
+  if(!confirm('לנקות מטמון מקומי במכשיר הזה?\nהחשבון, טביעת האצבע ותור תמונות שממתינות להעלאה לא יימחקו.'))return;
+  clearLocalAccountCache();
+  toast('✓ המטמון המקומי נוקה');
+  admTab(_admCurrentTab||'events',document.querySelector('.admin-tab.active'));
+}
+async function clearEventPhotos(){
+  const code=document.getElementById('clear-event-code')?.value?.toUpperCase().trim();
+  if(!code){toast('⚠ הכנס קוד אירוע');return;}
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מאומתת');return;}
+  if(!confirm('למחוק את כל רישומי התמונות של אירוע '+code+' מהשרת?\nהקבצים עצמם בענן בעל האירוע לא נמחקים מכאן.'))return;
+  toast('⏳ מוחק תמונות...');
+  try{
+    const n=await deleteAllPhotoDocs(code);
+    localStorage.removeItem('st_photos_'+code);
+    try{if(_admData.photoCounts)_admData.photoCounts[code]=0;_admData.loadedAt=0;}catch(e){}
+    toast('✓ נמחקו '+n+' רישומי תמונות מהשרת. קבצי הענן נשארים אצל בעל האירוע.',5000);
+  }catch(e){toast('⚠ המחיקה נכשלה: '+(e&&e.message?e.message:'שגיאה'));}
+}
+function isAdminSession(){
+  // מנעול טביעת אצבע חוסם גם טעינת נתונים וגם כל פעולת דשבורד, לא רק את התצוגה.
+  return !!(_adminVerifiedUid&&mpCurrentUser&&!mpCurrentUser.isAnonymous&&mpCurrentUser.uid===_adminVerifiedUid&&!isDeviceLocked());
+}
+function activateAdminSession(){
+  if(!isAdminSession())return false;
+  DB.currentUser={name:'מנהל',email:mpCurrentUser.email||'',role:'admin',uid:mpCurrentUser.uid};
+  return true;
+}
+let admCurrentView='list';
+function _admSyncBackBtn(){
+  const b=document.getElementById('adm-back-btn');
+  if(b)b.style.display=(admCurrentView==='event'||admCurrentView==='client')?'flex':'none';
+}
+function admBack(){
+  if(admCurrentView==='event'||admCurrentView==='client'){
+    admCurrentView='list';_admSyncBackBtn();_admTabRender(_admCurrentTab||'events');
+  }
+}
+function admBackOrLogout(){admBack();}
+function copyDashboardLink(){
+  const url=window.location.href.split('?')[0];
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(url).then(function(){toast('✓ קישור הדף הנפרד הועתק');}).catch(function(){toast(url,7000);});
+  }else toast(url,7000);
+}
+auth.onAuthStateChanged(function(user){
+  mpCurrentUser=user;mpAuthReady=true;
+  if(!user||user.isAnonymous){
+    clearAdminSession();clearLocalAccountCache();
+    const login=document.getElementById('adm-login-view');if(login)login.style.display='flex';
+    const dash=document.getElementById('adm-dash');if(dash)dash.style.display='none';
+    return;
+  }
+  verifyAdminAccess(user).then(function(ok){
+    refreshBiometricButtons();
+    if(ok&&!isDeviceLocked())openAdminDashboard();
+    else if(ok)maybeShowDeviceLock();
+    else{
+      const login=document.getElementById('adm-login-view');if(login)login.style.display='flex';
+      const dash=document.getElementById('adm-dash');if(dash)dash.style.display='none';
+    }
+  }).catch(function(){});
+});
+
+const BIOMETRIC_LOCK_KEY='mp_biometric_lock_v1';
+let _biometricUnlockedUid=null;
+function _b64url(buf){
+  const bytes=new Uint8Array(buf);let bin='';
+  bytes.forEach(function(b){bin+=String.fromCharCode(b);});
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function _b64urlDecode(str){
+  const pad='='.repeat((4-str.length%4)%4);
+  const bin=atob((str+pad).replace(/-/g,'+').replace(/_/g,'/'));
+  const out=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);
+  return out.buffer;
+}
+function getBiometricLocks(){
+  try{
+    const raw=JSON.parse(localStorage.getItem(BIOMETRIC_LOCK_KEY)||'null');
+    if(!raw)return {users:{}};
+    if(raw.users)return raw;
+    if(raw.uid&&raw.credentialId)return {users:{[raw.uid]:{uid:raw.uid,credentialId:raw.credentialId,createdAt:raw.createdAt||'',transports:raw.transports||[]}}};
+    return {users:{}};
+  }catch(e){return {users:{}};}
+}
+function getBiometricLock(uid){
+  const id=uid||(mpCurrentUser&&mpCurrentUser.uid);
+  if(!id)return null;
+  return getBiometricLocks().users[id]||null;
+}
+function saveBiometricLock(record){
+  const all=getBiometricLocks();all.users[record.uid]=record;
+  localStorage.setItem(BIOMETRIC_LOCK_KEY,JSON.stringify(all));
+}
+function removeBiometricLock(uid){
+  const all=getBiometricLocks();delete all.users[uid];
+  if(Object.keys(all.users).length)localStorage.setItem(BIOMETRIC_LOCK_KEY,JSON.stringify(all));
+  else localStorage.removeItem(BIOMETRIC_LOCK_KEY);
+}
+function isDeviceLocked(){
+  if(!mpCurrentUser||mpCurrentUser.isAnonymous)return false;
+  if(!getBiometricLock(mpCurrentUser.uid))return false;
+  if(_biometricUnlockedUid===mpCurrentUser.uid)return false;
+  return true;
+}
+function lockDeviceNow(){
+  if(!getBiometricLock()){toast('⚠ טביעת אצבע עוד לא הופעלה במכשיר הזה');return;}
+  _biometricUnlockedUid=null;
+  _admData={events:[],users:[],photoCounts:{},loadedAt:0,error:''};_admSearch='';
+  const body=document.getElementById('adm-body');if(body)body.innerHTML='';
+  const dash=document.getElementById('adm-dash');if(dash)dash.style.display='none';
+  showDeviceLock('');
+}
+async function biometricAvailable(){
+  try{
+    if(!window.isSecureContext||!window.PublicKeyCredential||!navigator.credentials)return false;
+    if(typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable==='function'){
+      return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+    }
+    return true;
+  }catch(e){return false;}
+}
+function refreshBiometricButtons(){
+  const lock=getBiometricLock();
+  const hasSession=!!(mpCurrentUser&&!mpCurrentUser.isAnonymous);
+  const enrolledHere=!!(lock&&hasSession);
+  const loginBtn=document.getElementById('btn-biometric-login');
+  if(loginBtn)loginBtn.style.display=enrolledHere?'block':'none';
+  const admBtn=document.getElementById('btn-biometric-admin');
+  if(admBtn)admBtn.style.display=enrolledHere?'block':'none';
+  const homeBtn=document.getElementById('btn-biometric');
+  if(homeBtn)homeBtn.textContent=enrolledHere
+    ?'👆 טביעת אצבע פעילה במכשיר הזה — לחץ לכיבוי'
+    :'👆 הפעל כניסה בטביעת אצבע במכשיר הזה';
+  return enrolledHere;
+}
+async function enrollBiometricLock(){
+  if(!isAdminSession()){toast('⚠ טביעת אצבע בדשבורד מופעלת רק אחרי כניסת מנהל מערכת מאומתת בשרת');return false;}
+  if(!(await biometricAvailable())){
+    toast('⚠ המכשיר או הדפדפן לא תומכים בטביעת אצבע/פנים לאפליקציית רשת. אפשר להמשיך עם סיסמה.',5000);
+    return false;
+  }
+  try{
+    const challenge=new Uint8Array(32);crypto.getRandomValues(challenge);
+    const userId=new TextEncoder().encode(mpCurrentUser.uid);
+    const cred=await navigator.credentials.create({publicKey:{
+      challenge:challenge,
+      rp:{name:'Momenpix',id:window.location.hostname},
+      user:{id:userId,name:mpCurrentUser.email||mpCurrentUser.uid,displayName:mpCurrentUser.displayName||mpCurrentUser.email||'Momenpix'},
+      pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:'platform',userVerification:'required',residentKey:'preferred'},
+      excludeCredentials:(function(){const old=getBiometricLock(mpCurrentUser.uid);
+        return old?[{type:'public-key',id:_b64urlDecode(old.credentialId)}]:[];})(),
+      timeout:60000,attestation:'none'
+    }});
+    if(!cred||!cred.rawId)throw new Error('no credential');
+    saveBiometricLock({
+      uid:mpCurrentUser.uid,credentialId:_b64url(cred.rawId),createdAt:new Date().toISOString(),
+      transports:(cred.response&&typeof cred.response.getTransports==='function')?cred.response.getTransports():[]
+    });
+    _biometricUnlockedUid=mpCurrentUser.uid;
+    refreshBiometricButtons();
+    toast('✓ טביעת האצבע הופעלה לדשבורד הנפרד במכשיר הזה.',5000);
+    return true;
+  }catch(e){
+    toast('⚠ הפעלת טביעת האצבע בוטלה או נכשלה. החשבון לא השתנה.',5000);
+    return false;
+  }
+}
+async function toggleBiometricLock(){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת ופתוחה בטביעת אצבע');return;}
+  const lock=getBiometricLock();
+  if(lock&&mpCurrentUser){
+    if(!confirm('לכבות כניסה בטביעת אצבע במכשיר הזה? תידרש פתיחה ביומטרית אחת לאישור.'))return;
+    const ok=await unlockWithBiometric({silent:true,skipRoute:true});
+    if(!ok){toast('⚠ הכיבוי בוטל — לא אומתה טביעת אצבע');return;}
+    removeBiometricLock(mpCurrentUser.uid);
+    _biometricUnlockedUid=null;
+    refreshBiometricButtons();
+    toast('✓ טביעת האצבע כובתה במכשיר הזה');
+    return;
+  }
+  await enrollBiometricLock();
+}
+function showDeviceLock(message){
+  const el=document.getElementById('device-lock');
+  if(el)el.style.display='flex';
+  const err=document.getElementById('device-lock-err');
+  if(err){err.textContent=message||'';err.style.display=message?'flex':'none';}
+}
+function hideDeviceLock(){
+  const el=document.getElementById('device-lock');
+  if(el)el.style.display='none';
+}
+async function unlockWithBiometric(opts){
+  opts=opts||{};
+  const lock=getBiometricLock();
+  if(!lock){toast('⚠ טביעת אצבע עוד לא הופעלה במכשיר הזה');return false;}
+  if(!mpCurrentUser||mpCurrentUser.isAnonymous){
+    showDeviceLock('החיבור לחשבון פג במכשיר הזה. צריך להיכנס פעם אחת עם סיסמה, ואז טביעת האצבע תחזור לעבוד.');
+    return false;
+  }
+  if(!(await biometricAvailable())){
+    showDeviceLock('המכשיר לא מאפשר כרגע טביעת אצבע/פנים. אפשר להיכנס עם סיסמה.');
+    return false;
+  }
+  try{
+    const challenge=new Uint8Array(32);crypto.getRandomValues(challenge);
+    const assertion=await navigator.credentials.get({publicKey:{
+      challenge:challenge,rpId:window.location.hostname,timeout:60000,userVerification:'required',
+      allowCredentials:[{type:'public-key',id:_b64urlDecode(lock.credentialId),
+        transports:(lock.transports&&lock.transports.length)?lock.transports:['internal']}]
+    }});
+    if(!assertion)throw new Error('no assertion');
+    const assertionId=assertion.id||(assertion.rawId?_b64url(assertion.rawId):'');
+    if(assertionId&&assertionId!==lock.credentialId)throw new Error('credential mismatch');
+    if(assertion.response&&assertion.response.clientDataJSON){
+      const clientData=JSON.parse(new TextDecoder().decode(assertion.response.clientDataJSON));
+      if(clientData.type!=='webauthn.get')throw new Error('bad clientData type');
+      if(clientData.challenge!==_b64url(challenge.buffer))throw new Error('bad challenge');
+      if(clientData.origin!==window.location.origin)throw new Error('bad origin');
+    }
+    if(assertion.response&&assertion.response.authenticatorData){
+      const flags=new Uint8Array(assertion.response.authenticatorData)[32]||0;
+      if(!(flags&0x01)||!(flags&0x04))throw new Error('user verification missing');
+    }
+    _biometricUnlockedUid=mpCurrentUser.uid;
+    hideDeviceLock();
+    if(!opts.silent)toast('✓ נפתח בטביעת אצבע');
+    if(!opts.skipRoute&&typeof openAdminDashboard==='function'){await openAdminDashboard();}
+    return true;
+  }catch(e){
+    showDeviceLock('הפתיחה בטביעת אצבע בוטלה או נכשלה. נסה שוב, או היכנס עם סיסמה.');
+    return false;
+  }
+}
+async function biometricFallbackToPassword(){
+  hideDeviceLock();
+  try{await mpSignOut();}catch(e){}
+  toast('היכנס עם סיסמה בדף הנפרד הזה.',5000);
+}
+function maybeShowDeviceLock(){
+  if(!isDeviceLocked())return false;
+  const body=document.getElementById('adm-body');if(body)body.innerHTML='';
+  const dash=document.getElementById('adm-dash');if(dash)dash.style.display='none';
+  showDeviceLock('');
+  return true;
 }
 
-// Escape לסגירת iframe
-document.addEventListener('keydown', e => {
-  if(e.key === 'Escape') closeFrame();
-});
 
-// ── אתחול — בדוק ביומטרי בטעינה ──
-window.addEventListener('load', async()=>{
-  if(!isMobile) return; // מחשב — סיסמה בלבד
-  if(!window.PublicKeyCredential) return;
-  const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(()=>false);
-  if(!available) return;
-  const stored = localStorage.getItem('mp_cred_id');
-  if(stored){
-    // יש credential — הצג כפתור והפעל אוטומטית
-    document.getElementById('bio-btn').style.display='block';
-    setTimeout(()=>tryBiometric(), 600);
+async function openAdminDashboard(){
+  if(!mpCurrentUser||mpCurrentUser.isAnonymous){
+    const login=document.getElementById('adm-login-view');if(login)login.style.display='block';
+    const dash=document.getElementById('adm-dash');if(dash)dash.style.display='none';
+    return false;
   }
-});
+  const ok=await verifyAdminAccess(mpCurrentUser);
+  if(!ok){
+    const login=document.getElementById('adm-login-view');if(login)login.style.display='block';
+    const dash=document.getElementById('adm-dash');if(dash)dash.style.display='none';
+    refreshBiometricButtons();
+    return false;
+  }
+  if(isDeviceLocked()){maybeShowDeviceLock();return false;}
+  activateAdminSession();
+  document.getElementById('adm-login-view').style.display='none';
+  const dash=document.getElementById('adm-dash');dash.style.display='flex';
+  await admTab(_admCurrentTab||'events',document.querySelector('.admin-tab'));
+  return true;
+}
+function doAdmLogin(){
+  const p=document.getElementById('adm-pass').value;
+  const errEl=document.getElementById('adm-err');
+  const emailInp=document.getElementById('adm-email');
+  const email=emailInp?emailInp.value.trim():'';
+  function showErr(msg){
+    if(errEl){errEl.textContent=msg;errEl.style.display='flex';}
+  }
+  if(!email||!p){showErr('⚠ נא להזין אימייל וסיסמה');return Promise.resolve(false);}
+  if(errEl)errEl.style.display='none';
+  // כניסת Firebase אמיתית, ואז בדיקת הרשאת אדמין בשרת לפני פתיחת הדשבורד
+  return signInWithEmail(email,p)
+    .then(function(result){
+      mpCurrentUser=result.user;
+      return verifyAdminAccess(result.user);
+    })
+    .then(function(isAdmin){
+      if(!isAdmin){
+        clearAdminSession();
+        showErr('⚠ לחשבון הזה אין הרשאת מנהל מערכת. הכניסה לדשבורד חסומה — אם זה החשבון שלך, צריך להוסיף אותו למנהלי המערכת בקונסולת Firebase.');
+        toast('⚠ אין הרשאת מנהל מערכת לחשבון הזה');
+        // מתנתקים מהחשבון הלא-מורשה וחוזרים למסך הכניסה
+        return mpSignOut().catch(function(){}).then(function(){return false;});
+      }
+      _biometricUnlockedUid=mpCurrentUser.uid;
+      document.getElementById('adm-pass').value='';
+      activateAdminSession();
+      document.getElementById('adm-login-view').style.display='none';
+      const dash=document.getElementById('adm-dash');dash.style.display='flex';
+      admTab('events',document.querySelector('.admin-tab'));
+      return true;
+    })
+    .catch(function(fbErr){
+      console.warn('[MP doAdmLogin] Firebase Auth failed:',fbErr&&fbErr.code);
+      showErr('⚠ אימייל או סיסמה שגויים');
+      return false;
+    });
+}
+
+async function admBioLogin(){
+  const ok=await unlockWithBiometric();
+  if(ok&&isAdminSession()){
+    document.getElementById('adm-login-view').style.display='none';
+    document.getElementById('adm-dash').style.display='flex';
+    admTab('events',document.querySelector('.admin-tab'));
+  }else if(ok){
+    const err=document.getElementById('adm-err');
+    if(err){err.textContent='⚠ נפתח במכשיר, אבל לחשבון הזה אין הרשאת מנהל מערכת בשרת.';err.style.display='flex';}
+  }
+}
+
+async function admCreateEvent(){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מאומתת');return;}
+  const email=(prompt('אימייל הלקוח שיהיה בעל האירוע (ריק = האירוע יישאר בבעלותך):')||'').trim().toLowerCase();
+  let owner={uid:mpCurrentUser.uid,name:mpCurrentUser.displayName||mpCurrentUser.email||'עוזי סלוק'};
+  if(email){
+    await _admLoadData(false);
+    const client=_admData.users.find(function(u){return (u.email||'').toLowerCase()===email;});
+    if(!client){toast('⚠ לא נמצא לקוח רשום עם האימייל הזה — בקש ממנו להירשם קודם');return;}
+    owner={uid:client.uid,name:client.fullName||client.name||client.email};
+  }
+  const name=(prompt('שם האירוע:')||'').trim();
+  if(!name){toast('⚠ לא נוצר אירוע — חסר שם');return;}
+  const today=new Date();const pad=function(n){return String(n).padStart(2,'0');};
+  const defDate=today.getFullYear()+'-'+pad(today.getMonth()+1)+'-'+pad(today.getDate());
+  const date=(prompt('תאריך האירוע (YYYY-MM-DD):',defDate)||'').trim();
+  const startTime=(prompt('שעת התחלה (HH:MM):','19:00')||'').trim();
+  const endTime=(prompt('שעת סיום (HH:MM):','23:59')||'').trim();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{2}:\d{2}$/.test(startTime)||!/^\d{2}:\d{2}$/.test(endTime)){
+    toast('⚠ תאריך או שעה לא תקינים — לא נוצר אירוע');return;
+  }
+  const code=makeCode();
+  const ev={code:code,name:name,date:date,startTime:startTime,endTime:endTime,
+    originalDate:date,originalStartTime:startTime,originalEndTime:endTime,
+    type:'אחר',owner1:{name:owner.name},owner2:null,welcomeText:'',
+    cameras:15,storageGB:25,camPrice:0,storPrice:0,free:true,usedGB:0,guests:[],
+    createdAt:new Date().toISOString(),ownerId:owner.uid,ownerName:owner.name,
+    createdByAdmin:true,adminCreated:true,paid:false,pilot:true,freePlan:true,
+    projectionActive:false,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'Asia/Jerusalem',
+    createdWithVersion:'separate-dashboard-v1',updatedAt:Date.now()};
+  stampEventWindow(ev);
+  try{
+    const existing=await db.collection('events').doc(code).get();
+    if(existing.exists){toast('⚠ הקוד כבר קיים — נסה שוב');return;}
+    await db.collection('events').doc(code).set(ev);
+    _admData.loadedAt=0;
+    toast('✓ אירוע נוצר בבעלות '+owner.name+'. קוד: '+code+' · בעל האירוע יחבר את הענן שלו באפליקציה.',7000);
+    admTab('events',document.querySelector('.admin-tab'));
+  }catch(e){toast('⚠ יצירת האירוע נכשלה — בדוק הרשאה/חיבור');}
+}
+// ── דשבורד מנהל מערכת ───────────────────────────────────────
+// כל מספר כאן מגיע מהשרת או מסומן במפורש כלא נמדד. אין הכנסה/אחסון מומצאים:
+// בפיילוט המחיר ₪0, והתמונות בענן בעל האירוע — לכן סופרים תמונות, לא GB.
+let _admData={events:[],users:[],photoCounts:{},loadedAt:0,error:''};
+let _admLoadToken=0;
+let _admCurrentTab='events';
+let _admSearch='';
+async function _admLoadData(force){
+  if(!isAdminSession())return _admData;
+  if(!force&&_admData.loadedAt&&Date.now()-_admData.loadedAt<30000)return _admData;
+  const token=++_admLoadToken;
+  try{
+    const snaps=await Promise.all([
+      db.collection('events').get(),
+      db.collection('users').get().catch(function(){return null;})
+    ]);
+    if(token!==_admLoadToken)return _admData;
+    const events=[];
+    snaps[0].forEach(function(doc){
+      const ev=Object.assign({},doc.data(),{code:doc.id});
+      if(!ev.deleted)events.push(ev);
+    });
+    const users=[];
+    if(snaps[1])snaps[1].forEach(function(doc){
+      users.push(Object.assign({},doc.data(),{uid:doc.id}));
+    });
+    const counts={};
+    await Promise.all(events.map(async function(ev){
+      try{
+        const ref=db.collection('events').doc(ev.code).collection('photos');
+        if(typeof ref.count==='function'){
+          const c=await ref.count().get();
+          counts[ev.code]=(c.data&&c.data().count)||0;
+        }else{
+          const snap=await ref.get();
+          counts[ev.code]=snap.docs?snap.docs.length:0;
+        }
+      }catch(e){counts[ev.code]=null;}
+    }));
+    if(token!==_admLoadToken)return _admData;
+    _admData={events:events,users:users,photoCounts:counts,loadedAt:Date.now(),error:''};
+    // נתוני לקוחות של מנהל מערכת נשארים בזיכרון בלבד — לא נשמרים במכשיר.
+    const _notif=document.getElementById('adm-notif');
+    if(_notif)_notif.style.display=events.some(function(e){return (e.pilot&&!(e.storage&&e.storage.cloudName))||e.projectionActive||!e.ownerId;})?'block':'none';
+  }catch(e){
+    _admData.error='לא הצלחנו לטעון נתונים מהשרת. לא מוצגים נתוני לקוחות ישנים — לחץ רענון.';
+  }
+  return _admData;
+}
+function admRefresh(){_admData.loadedAt=0;admTab(_admCurrentTab,document.querySelector('.admin-tab.active'));}
+function admTab(t,btn){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return Promise.resolve(false);}
+  _admCurrentTab=t;admCurrentView='list';_admSyncBackBtn();
+  document.querySelectorAll('.admin-tab').forEach(function(b){b.classList.remove('active');});
+  if(btn)btn.classList.add('active');
+  const body=document.getElementById('adm-body');
+  if(body)body.innerHTML='<div class="card" style="text-align:center;padding:30px;color:var(--text3);">⏳ טוען נתונים מהשרת…</div>';
+  return _admLoadData(false).then(function(){_admTabRender(t);return true;});
+}
+function _admDateMs(v){
+  if(!v)return null;
+  if(typeof v==='number')return v;
+  if(v&&typeof v.toMillis==='function')return v.toMillis();
+  if(v&&typeof v.seconds==='number')return v.seconds*1000;
+  const t=new Date(v).getTime();
+  return isNaN(t)?null:t;
+}
+function _admStats(){
+  const evs=_admData.events,users=_admData.users;
+  const now=Date.now(),day=86400000;
+  const photoVals=Object.values(_admData.photoCounts);
+  const photosKnown=photoVals.filter(function(b){return typeof b==='number';});
+  const regKnown=users.filter(function(u){return _admDateMs(u.createdAt)!=null;});
+  const paidEvs=evs.filter(function(e){return e.paid;});
+  const amountEvs=evs.filter(function(e){return typeof e.paidAmount==='number';});
+  return {
+    totalEvents:evs.length,
+    active:evs.filter(function(e){return e.paid||e.adminCreated||e.pilot;}).length,
+    pilot:evs.filter(function(e){return e.pilot;}).length,
+    paid:paidEvs.length,
+    draft:evs.filter(function(e){return !e.pilot&&!e.paid;}).length,
+    clients:users.length,
+    reg30:regKnown.filter(function(u){return now-_admDateMs(u.createdAt)<=30*day;}).length,
+    regUnknown:users.length-regKnown.length,
+    clientsWithEvents:users.filter(function(u){return evs.some(function(e){return e.ownerId===u.uid;});}).length,
+    photos:photosKnown.reduce(function(a,b){return a+b;},0),
+    photosUnknown:evs.length-photosKnown.length,
+    revenue:amountEvs.reduce(function(sum,e){return sum+e.paidAmount;},0),
+    revenueEvents:amountEvs.length,
+    paidNoAmount:paidEvs.filter(function(e){return typeof e.paidAmount!=='number';}).length,
+    withCloud:evs.filter(function(e){return e.storage&&e.storage.cloudName;}).length,
+    projection:evs.filter(function(e){return e.projectionActive;}).length,
+    upcoming:evs.filter(function(e){const t=_admDateMs(e.date);return t!=null&&t>=new Date().setHours(0,0,0,0);}).length
+  };
+}
+function _admStatsHTML(){
+  const st=_admStats();
+  const card=function(n,l){return '<div class="stat-card"><div class="stat-card-n">'+n+'</div><div class="stat-card-l">'+l+'</div></div>';};
+  return '<div class="stat-grid">'
+    +card(st.totalEvents,'כל האירועים')
+    +card(st.clients,'לקוחות רשומים')
+    +card(st.reg30,'רישומים ב־30 יום')
+    +card(st.pilot,'אירועי פיילוט')
+    +card(st.paid,'אירועים משולמים')
+    +card('₪'+st.revenue.toLocaleString(),'הכנסה מתועדת')
+    +card(st.photos,'תמונות בשרת')
+    +card(st.withCloud,'ענן בעלים מחובר')
+    +card(st.upcoming,'אירועים מהיום והלאה')
+    +card(st.projection,'הקרנות פעילות')
+    +'</div>'
+    +'<div style="display:flex;gap:8px;margin:0 18px 10px;"><input id="adm-search" data-testid="adm-search" placeholder="חפש אירוע, קוד או לקוח" value="'+esc(_admSearch)+'" oninput="_admSearch=this.value;_admTabRender(_admCurrentTab);var i=document.getElementById(\'adm-search\');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length);}" style="flex:1;padding:11px;background:var(--dark4);border:1px solid var(--border2);border-radius:var(--r2);color:var(--text1);font-size:13px;font-family:var(--fb);"/><button class="btn-ghost" style="margin:0;" onclick="admRefresh()">↻ רענון</button></div>'
+    +(_admData.error?'<div class="note note-warn" style="margin:0 18px 10px;"><div class="note-dot"></div>'+esc(_admData.error)+'</div>':'')
+    +'<div style="margin:0 18px 10px;font-size:11px;color:var(--text3);line-height:1.7;">עודכן: '+(_admData.loadedAt?new Date(_admData.loadedAt).toLocaleTimeString('he-IL'):'לא נטען')
+    +' · רישומים בלי תאריך: '+st.regUnknown
+    +' · ספירת תמונות חסרה: '+st.photosUnknown+' אירועים'
+    +' · אחסון GB בענן בעל האירוע: לא נמדד כאן</div>';
+}
+function _admMatches(text){
+  const q=_admSearch.trim().toLowerCase();
+  return !q||String(text||'').toLowerCase().includes(q);
+}
+function _admTabRender(t){
+  _admCurrentTab=t;
+  const evs=[..._admData.events].sort(function(a,b){return String(b.date||'').localeCompare(String(a.date||''));});
+  const users=[..._admData.users].sort(function(a,b){return String(a.email||'').localeCompare(String(b.email||''));});
+  let h=_admStatsHTML();
+  if(t==='events'){
+    h+='<button class="btn-primary" onclick="admCreateEvent()" style="margin-bottom:10px;">+ צור אירוע כמנהל מערכת</button>';
+    const list=evs.filter(function(e){return _admMatches(e.name)||_admMatches(e.code)||_admMatches(e.ownerName);});
+    h+=list.length?list.map(function(e){
+      const count=_admData.photoCounts[e.code];
+      return '<div class="card" style="cursor:pointer;margin-bottom:8px;" onclick="admShowEvent(decodeURIComponent(\''+escJsArg(e.code)+'\'))">'
+        +'<div style="display:flex;justify-content:space-between;align-items:flex-start;"><div>'
+        +'<div style="font-size:14px;font-weight:700;color:var(--text1);">'+esc(e.name||'ללא שם')+'</div>'
+        +'<div style="font-size:10px;color:var(--text3);margin-top:2px;">'+esc(e.date||'בלי תאריך')+' · '+esc(e.code)+' · '+(typeof count==='number'?count+' תמונות':'תמונות לא נטענו')+'</div>'
+        +'<div style="font-size:10px;color:var(--text3);">בעלים: '+esc(e.ownerName||e.ownerId||'לא ידוע')+' · ענן: '+esc(e.storage&&e.storage.cloudName?e.storage.cloudName:'ברירת מחדל/לא חובר')+'</div>'
+        +'</div><div style="display:flex;gap:6px;align-items:center;">'
+        +'<span class="pill '+(e.adminCreated?'pill-upcoming':(e.paid||e.pilot)?'pill-live':'pill-done')+'">'+(e.adminCreated?'מנהל מערכת':e.paid?'פעיל':e.pilot?'פיילוט':'טיוטה')+'</span>'
+        +'<button aria-label="מחק אירוע" onclick="event.stopPropagation();deleteAdminEvent(decodeURIComponent(\''+escJsArg(e.code)+'\'))" style="background:none;border:none;color:var(--red);font-size:14px;cursor:pointer;">🗑</button>'
+        +'</div></div></div>';
+    }).join(''):'<div class="card" style="text-align:center;padding:30px;color:var(--text3);">אין אירועים לפי החיפוש</div>';
+  }else if(t==='clients'){
+    const list=users.filter(function(u){return _admMatches(u.fullName||u.name)||_admMatches(u.email)||_admMatches(u.phone);});
+    const _st=_admStats();h+='<div class="card"><div class="card-label">לקוחות רשומים ('+list.length+' מתוך '+_st.clients+')</div><div class="sum-row"><span>נרשמו ב־30 הימים האחרונים</span><span>'+_st.reg30+'</span></div><div class="sum-row"><span>פתחו לפחות אירוע אחד</span><span>'+_st.clientsWithEvents+'</span></div><div class="sum-row"><span>רישום בלי תאריך בשרת</span><span>'+_st.regUnknown+'</span></div>';
+    h+=list.length?list.map(function(u){
+      const evCount=evs.filter(function(e){return e.ownerId===u.uid;}).length;
+      const created=u.createdAt?new Date(u.createdAt).toLocaleDateString('he-IL'):'לא ידוע';
+      const last=u.lastLoginAt?new Date(u.lastLoginAt).toLocaleDateString('he-IL'):'לא ידוע';
+      return '<div class="table-row" style="cursor:pointer;" onclick="admShowClient(decodeURIComponent(\''+escJsArg(u.email||'')+'\'))">'
+        +'<div style="flex:1;"><div style="font-size:13px;color:var(--text1);">'+esc(u.fullName||u.name||u.email||'ללא שם')+'</div>'
+        +'<div style="font-size:10px;color:var(--text3);">'+esc(u.email||'')+' · '+esc(u.phone||'ללא טלפון')+'</div>'
+        +'<div style="font-size:10px;color:var(--text3);">נרשם: '+esc(created)+' · כניסה אחרונה: '+esc(last)+' · אירועים שפתח: '+evCount+'</div></div>'
+        +'<button aria-label="מחק לקוח" onclick="event.stopPropagation();deleteUser(decodeURIComponent(\''+escJsArg(u.email||'')+'\'))" style="background:none;border:none;color:var(--red);cursor:pointer;">🗑</button></div>';
+    }).join(''):'<div style="text-align:center;padding:20px;color:var(--text3);">אין לקוחות לפי החיפוש</div>';
+    h+='</div>';
+  }else if(t==='revenue'){
+    const st=_admStats();
+    const payRows=evs.filter(function(e){return _admMatches(e.name)||_admMatches(e.code)||_admMatches(e.ownerName);});
+    h+='<div class="card"><div class="card-label">תשלומים והכנסות</div>'
+      +'<div class="sum-row"><span>הכנסה מתועדת בשרת</span><span style="color:var(--neon);font-family:var(--fd);font-size:20px;">₪'+st.revenue.toLocaleString()+'</span></div>'
+      +'<div class="sum-row"><span>אירועים עם סכום מתועד</span><span>'+st.revenueEvents+'</span></div>'
+      +'<div class="sum-row"><span>אירועים מסומנים כמשולמים</span><span>'+st.paid+'</span></div>'
+      +'<div class="sum-row"><span>משולמים בלי סכום מתועד</span><span>'+st.paidNoAmount+'</span></div>'
+      +'<div class="sum-row"><span>אירועי פיילוט חינמי</span><span>'+st.pilot+'</span></div>'
+      +'<div class="sum-row"><span>טיוטות / לא פעילים</span><span>'+st.draft+'</span></div>'
+      +'<div class="sum-row"><span>ממוצע לאירוע עם סכום</span><span>'+(st.revenueEvents?'₪'+Math.round(st.revenue/st.revenueEvents).toLocaleString():'לא נמדד')+'</span></div>'
+      +'<div style="font-size:12px;color:var(--text2);line-height:1.7;margin-top:10px;">בפיילוט אין סליקה ואין הכנסה. סכום נספר רק אם נרשם בשרת בשדה הסכום ששולם. מחירי חבילות, אשראי, Bit ו־PayBox נשמרים בהמתנה למודל התשלום ולא נספרים כהכנסה. תאריך/אמצעי תשלום: לא נמדד, כי אין עדיין רישום סליקה.</div></div>'
+      +'<div class="card"><div class="card-label">רישום תשלום לכל אירוע ('+payRows.length+')</div>'
+      +(payRows.length?payRows.map(function(e){
+        return '<div class="table-row" style="cursor:pointer;" onclick="admShowEvent(decodeURIComponent(\''+escJsArg(e.code)+'\'))"><div style="flex:1;"><div style="font-size:13px;color:var(--text1);">'+esc(e.name||e.code)+'</div>'
+        +'<div style="font-size:10px;color:var(--text3);">'+esc(e.date||'בלי תאריך')+' · '+esc(e.code)+' · '+(e.paid?'משולם':e.pilot?'פיילוט חינמי':'טיוטה')+'</div></div>'
+        +'<div style="font-size:12px;color:var(--neon);">'+(typeof e.paidAmount==='number'?'₪'+e.paidAmount.toLocaleString():'לא נמדד')+'</div></div>';
+      }).join(''):'<div style="text-align:center;padding:20px;color:var(--text3);">אין אירועים לפי החיפוש</div>')
+      +'</div>';
+  }else if(t==='storage'){
+    h+='<div class="card"><div class="card-label">אחסון ותמונות</div><div style="font-size:12px;color:var(--text2);line-height:1.7;">בפיילוט התמונות בענן של בעל האירוע, ולכן Momenpix לא מודדת כאן GB. המספר האמין הוא מספר רישומי התמונות בשרת.</div></div>';
+    h+=evs.filter(function(e){return _admMatches(e.name)||_admMatches(e.code);}).map(function(e){
+      const count=_admData.photoCounts[e.code];
+      return '<div class="card" style="cursor:pointer;" onclick="admShowEvent(decodeURIComponent(\''+escJsArg(e.code)+'\'))"><div style="display:flex;justify-content:space-between;"><div style="font-size:13px;color:var(--text1);">'+esc(e.name||e.code)+'</div><div style="font-size:11px;color:var(--neon);">'+(typeof count==='number'?count+' תמונות':'לא נטען')+'</div></div><div style="font-size:10px;color:var(--text3);">ענן: '+esc(e.storage&&e.storage.cloudName?e.storage.cloudName:'לא חובר/ברירת מחדל')+'</div></div>';
+    }).join('');
+  }else if(t==='alerts'){
+    const alerts=[];
+    const today=new Date();today.setHours(0,0,0,0);
+    evs.forEach(function(e){
+      const d=e.date?new Date(e.date+'T00:00:00'):null;
+      const days=d?Math.round((d-today)/86400000):null;
+      if(days===0)alerts.push({msg:'״'+(e.name||e.code)+'״ מתקיים היום',code:e.code,color:'var(--neon)'});
+      else if(days===1)alerts.push({msg:'״'+(e.name||e.code)+'״ מתקיים מחר',code:e.code,color:'var(--amber)'});
+      if(e.pilot&&!(e.storage&&e.storage.cloudName))alerts.push({msg:'״'+(e.name||e.code)+'״ בפיילוט בלי ענן בעלים מחובר',code:e.code,color:'var(--red)'});
+      if(e.projectionActive)alerts.push({msg:'ההקרנה של ״'+(e.name||e.code)+'״ פעילה כרגע',code:e.code,color:'var(--amber)'});
+      if(!e.ownerId)alerts.push({msg:'״'+(e.name||e.code)+'״ בלי בעלים רשום',code:e.code,color:'var(--red)'});
+    });
+    h+='<div class="card"><div class="card-label">התראות אמיתיות ('+alerts.length+')</div>'
+      +(alerts.length?alerts.map(function(a){return '<div class="table-row" style="cursor:pointer;" onclick="admShowEvent(decodeURIComponent(\''+escJsArg(a.code)+'\'))"><div style="display:flex;align-items:center;gap:10px;"><div style="width:8px;height:8px;border-radius:50%;background:'+a.color+';flex-shrink:0;"></div><div style="font-size:12px;color:var(--text1);">'+esc(a.msg)+'</div></div></div>';}).join('')
+      :'<div style="text-align:center;padding:20px;color:var(--text3);">אין התראות</div>')+'</div>';
+  }else if(t==='reports'){
+    h+='<div class="card"><div class="card-label">ייצוא דוחות מהשרת</div><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">'
+      +'<button class="btn-ghost" style="margin:0;" onclick="exportAllEvents()">📅 אירועים</button>'
+      +'<button class="btn-ghost" style="margin:0;" onclick="exportAllClients()">👥 לקוחות</button>'
+      +'<button class="btn-ghost" style="margin:0;" onclick="exportRevenue()">💰 הכנסות מתועדות</button>'
+      +'<button class="btn-ghost" style="margin:0;" onclick="exportStorage()">☁️ תמונות וענן</button>'
+      +'</div><div style="font-size:11px;color:var(--text3);margin-top:10px;">הייצוא משתמש בנתונים שנטענו מהשרת בדשבורד.</div></div>';
+  }else if(t==='links'){
+    const links=[
+      ['☁️','Cloudinary','ניהול תמונות וסרטונים בענן','https://console.cloudinary.com/console'],
+      ['🔥','Firebase','הפרויקט של Momenpix · מסד נתונים · אימות · חוקים','https://console.firebase.google.com/project/snaptogether-e3fbf/overview'],
+      ['💻','GitHub','ריפו snaptogether2 · קוד המקור','https://github.com/usellouk-bot/snaptogether2'],
+      ['📦','PWABuilder','המרה ל-APK / iOS App','https://www.pwabuilder.com/']
+    ];
+    links.push(['📱','האפליקציה הציבורית','מסך הבית שאורחים ובעלי אירועים רואים',new URL('index.html',window.location.href).href]);
+    links.push(['👤','Firebase Auth','משתמשי הכניסה בפרויקט','https://console.firebase.google.com/project/snaptogether-e3fbf/authentication/users']);
+    links.push(['🗄️','Firestore','אירועים, לקוחות ורישומי תמונות','https://console.firebase.google.com/project/snaptogether-e3fbf/firestore/databases/-default-/data']);
+    h+='<div class="card"><div class="card-label">קישורים אישיים</div>'
+      +links.map(function(l){return '<button class="btn-ghost" style="width:100%;margin:0 0 8px;text-align:right;" onclick="window.open(\''+l[3]+'\',\'_blank\',\'noopener,noreferrer\')">'+l[0]+' '+l[1]+' — '+l[2]+'</button>';}).join('')
+      +'<button class="btn-ghost" style="width:100%;margin:0;text-align:right;" onclick="copyDashboardLink()">🔐 העתק קישור לדף הנפרד הזה</button>'
+      +'<div style="font-size:11px;color:var(--text3);margin-top:10px;">Analytics בהמתנה — עדיין לא מחובר מדידה.</div></div>';
+  }else if(t==='settings'){
+    h+='<div class="card"><div class="card-label">שינוי סיסמת מנהל מערכת</div>'
+      +'<div class="field"><label>סיסמה נוכחית</label><input type="password" id="adm-oldpass" autocomplete="current-password" placeholder="סיסמה נוכחית"/></div>'
+      +'<div class="field"><label>סיסמה חדשה</label><input type="password" id="adm-newpass" autocomplete="new-password" placeholder="לפחות 6 תווים"/></div>'
+      +'<div class="field"><label>אימות סיסמה חדשה</label><input type="password" id="adm-newpass2" autocomplete="new-password" placeholder="חזור על הסיסמה"/></div>'
+      +'<button class="btn-primary" style="margin:8px 0 0;width:100%;" onclick="changeAdmPass()">שמור סיסמה →</button></div>'
+      +'<div class="card"><div class="card-label">טביעת אצבע במכשיר הזה</div><div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">מנעול מכשיר מעל החיבור הקיים. אם החיבור פג, צריך סיסמה פעם אחת.</div><button class="btn-ghost" style="width:100%;margin:0;" onclick="toggleBiometricLock()">👆 הפעל / כבה טביעת אצבע</button></div>'
+      +'<div class="card card-danger"><div class="card-label" style="color:var(--red);">ניהול נתונים</div>'
+      +'<div style="font-size:11px;color:var(--text3);margin-bottom:12px;">ריקון נתונים מקומיים במכשיר הזה בלבד. לא מוחק אירועים או תמונות מהשרת.</div>'
+      +'<button class="btn-ghost btn-danger" style="width:100%;margin:0 0 8px;" onclick="clearAllLocalData()">🗑 ריקון נתונים מקומיים</button>'
+      +'<div style="font-size:11px;color:var(--text3);margin-bottom:12px;">מחיקת רישומי תמונות מהשרת לאירוע ספציפי. קבצי הענן של בעל האירוע לא נמחקים מכאן.</div>'
+      +'<div style="display:flex;gap:8px;"><input id="clear-event-code" placeholder="קוד אירוע" style="flex:1;padding:10px;background:var(--dark4);border:1px solid var(--border2);border-radius:var(--r2);color:var(--text1);font-size:13px;font-family:var(--fb);"/><button class="btn-ghost btn-danger" style="margin:0;white-space:nowrap;" onclick="clearEventPhotos()">🗑 מחק תמונות</button></div></div>'
+      +'<button class="btn-ghost btn-danger" onclick="admLogout()">התנתק →</button>';
+  }
+  h+='<div class="footer">© 2026 Momenpix · כל הזכויות שמורות</div>';
+  document.getElementById('adm-body').innerHTML=h;
+}
+async function deleteAdminEvent(code){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מאומתת');return;}
+  if(!confirm('למחוק את האירוע '+code+' וכל רישומי התמונות שלו מהשרת?'))return;
+  try{
+    await deleteEventFully(code);
+    _admData.events=_admData.events.filter(function(e){return e.code!==code;});
+    delete _admData.photoCounts[code];
+    _admData.loadedAt=0;
+    admTab('events',document.querySelector('.admin-tab.active'));
+    toast('✓ האירוע נמחק מהשרת');
+  }catch(e){toast('⚠ המחיקה נכשלה: '+(e&&e.message?e.message:'שגיאה'));}
+}
+async function deleteUser(email){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
+  const u=_admData.users.find(function(x){return x.email===email;})||DB.users.find(function(x){return x.email===email;});
+  if(!confirm('למחוק את רישום הלקוח '+email+' מהשרת?\nחשבון הכניסה עצמו לא נמחק מכאן, והאירועים שלו לא נמחקים.'))return;
+  try{
+    if(u&&u.uid)await db.collection('users').doc(u.uid).delete();
+    _admData.users=_admData.users.filter(function(x){return x.email!==email;});
+    DB.users=DB.users.filter(function(x){return x.email!==email;});saveDB();
+    _admTabRender('clients');
+    toast(u&&u.uid?'✓ רישום הלקוח נמחק מהשרת':'✓ הוסר מהרשימה המקומית בלבד');
+  }catch(e){toast('⚠ המחיקה נכשלה: '+(e&&e.message?e.message:'שגיאה'));}
+}
+function exportReport(name){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
+  if(name==='clients')return exportAllClients();
+  if(name==='revenue')return exportRevenue();
+  if(name==='storage')return exportStorage();
+  return exportAllEvents();
+}
+function changeAdmPass(){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return Promise.resolve(false);}
+  const oldPass=document.getElementById('adm-oldpass')?document.getElementById('adm-oldpass').value:'';
+  const newPass=document.getElementById('adm-newpass')?document.getElementById('adm-newpass').value:'';
+  const newPass2=document.getElementById('adm-newpass2')?document.getElementById('adm-newpass2').value:'';
+  if(!oldPass){toast('⚠ הזן את הסיסמה הנוכחית');return Promise.resolve(false);}
+  if(!newPass||newPass.length<6){toast('⚠ סיסמה חדשה חייבת לפחות 6 תווים');return Promise.resolve(false);}
+  if(newPass!==newPass2){toast('⚠ הסיסמאות החדשות אינן זהות');return Promise.resolve(false);}
+  if(!mpCurrentUser||!mpCurrentUser.email){toast('⚠ לא מחובר');return Promise.resolve(false);}
+  const credential=firebase.auth.EmailAuthProvider.credential(mpCurrentUser.email,oldPass);
+  return mpCurrentUser.reauthenticateWithCredential(credential)
+    .then(function(){return mpCurrentUser.updatePassword(newPass);})
+    .then(function(){
+      ['adm-oldpass','adm-newpass','adm-newpass2'].forEach(function(id){const el=document.getElementById(id);if(el)el.value='';});
+      toast('✓ הסיסמה עודכנה');
+      return true;
+    })
+    .catch(function(e){
+      toast('⚠ '+(e&&e.code==='auth/wrong-password'?'הסיסמה הנוכחית שגויה':e&&e.code==='auth/weak-password'?'הסיסמה החדשה חלשה מדי':'שינוי הסיסמה נכשל'));
+      return false;
+    });
+}
+async function admShowEvent(code){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
+  admCurrentView='event';_admSyncBackBtn();
+  let e=_admData.events.find(function(ev){return ev.code===code;})||DB.events.find(function(ev){return ev.code===code;});
+  if(!e){toast('⚠ האירוע לא נמצא');return;}
+  const body=document.getElementById('adm-body');
+  body.innerHTML='<div class="card" style="text-align:center;padding:30px;color:var(--text3);">⏳ טוען פרטי אירוע מהשרת…</div>';
+  let photoCount=_admData.photoCounts[code];
+  let managers=[],audit=[];
+  try{
+    const fresh=await fbGetEvent(code);
+    if(fresh)e=Object.assign({},fresh,{code:code});
+    const ref=db.collection('events').doc(code);
+    const results=await Promise.all([
+      ref.collection('photos').get().catch(function(){return null;}),
+      ref.collection('managers').get().catch(function(){return null;}),
+      ref.collection('auditLog').get().catch(function(){return null;})
+    ]);
+    if(results[0])photoCount=results[0].docs.length;
+    if(results[1])results[1].forEach(function(d){managers.push(Object.assign({uid:d.id},d.data()));});
+    if(results[2]){results[2].forEach(function(d){audit.push(d.data());});
+      audit.sort(function(a,b){return String(b.timestamp||'').localeCompare(String(a.timestamp||''));});
+      audit=audit.slice(0,10);}
+  }catch(err){}
+  _admData.photoCounts[code]=photoCount;
+  const owner=_admData.users.find(function(u){return u.uid===e.ownerId;});
+  body.innerHTML=
+    '<div style="padding:10px 18px 0;"><button onclick="admBack()" style="background:none;border:none;color:var(--neon);font-size:13px;cursor:pointer;font-family:var(--fb);">‹ חזרה לרשימה</button></div>'
+    +'<div class="card card-neon"><div class="card-label neon">'+esc(e.name||'ללא שם')+'</div>'
+    +'<div class="sum-row"><span>קוד</span><span style="font-family:var(--fd);letter-spacing:2px;">'+esc(e.code)+'</span></div>'
+    +'<div class="sum-row"><span>תאריך ושעות</span><span>'+esc(e.date||'—')+' · '+esc(e.startTime||'—')+'–'+esc(e.endTime||'—')+'</span></div>'
+    +'<div class="sum-row"><span>בעל האירוע</span><span>'+esc((owner&&(owner.fullName||owner.name||owner.email))||e.ownerName||e.ownerId||'לא ידוע')+'</span></div>'
+    +'<div class="sum-row"><span>מצב</span><span>'+(e.adminCreated?'נוצר ע״י מנהל מערכת':e.paid?'משולם':e.pilot?'פיילוט חינמי':'טיוטה')+'</span></div>'
+    +'<div class="sum-row"><span>תמונות בשרת</span><span style="color:var(--neon);">'+(typeof photoCount==='number'?photoCount:'לא נטען')+'</span></div>'
+    +'<div class="sum-row"><span>ענן</span><span>'+esc(e.storage&&e.storage.cloudName?e.storage.cloudName+' / '+(e.storage.folder||'momenpix'):'לא חובר / ברירת מחדל')+'</span></div>'
+    +'<div class="sum-row"><span>הקרנה</span><span>'+(e.projectionEnded?'נותקה':e.projectionActive?'פעילה':'כבויה')+'</span></div></div>'
+    +'<div class="card"><div class="card-label">מנהלי אירוע ('+managers.length+')</div>'
+    +(managers.length?managers.map(function(m){return '<div class="table-row"><div style="flex:1;"><div style="font-size:13px;color:var(--text1);">'+esc(m.name||m.email||m.uid)+'</div><div style="font-size:10px;color:var(--text3);">'+esc(m.email||'')+' · '+(m.active?'פעיל':'מושבת')+'</div></div>'+(m.active?'<button class="btn-ghost btn-danger" style="margin:0;" onclick="admRevokeManager(decodeURIComponent(\''+escJsArg(code)+'\'),decodeURIComponent(\''+escJsArg(m.uid)+'\'))">בטל הרשאה</button>':'')+'</div>';}).join('')
+      :'<div style="text-align:center;padding:14px;color:var(--text3);">אין מנהל אירוע</div>')+'</div>'
+    +'<div class="card"><div class="card-label">פעולות אחרונות</div>'
+    +(audit.length?audit.map(function(a){return '<div class="table-row"><div style="font-size:12px;color:var(--text1);">'+esc(a.action||'')+'</div><div style="font-size:10px;color:var(--text3);">'+esc(a.timestamp||'')+' · '+esc(a.role||'')+'</div></div>';}).join('')
+      :'<div style="text-align:center;padding:14px;color:var(--text3);">אין רישומי פעולות</div>')+'</div>'
+    +'<div class="card"><div class="card-label">ניהול מנהל מערכת</div>'
+    +'<div class="field"><label>מצב</label><select id="adm-ev-status">'
+    +'<option value="pilot"'+(e.pilot?' selected':'')+'>פיילוט חינמי</option>'
+    +'<option value="paid"'+(e.paid?' selected':'')+'>משולם</option>'
+    +'<option value="draft"'+(!e.pilot&&!e.paid?' selected':'')+'>טיוטה / לא פעיל</option></select></div>'
+    +'<div class="row2"><div class="field"><label>מצלמים</label><input type="number" id="adm-ev-cameras" value="'+esc(e.cameras||15)+'"/></div>'
+    +'<div class="field"><label>אחסון GB</label><input type="number" id="adm-ev-storage" value="'+esc(e.storageGB||25)+'"/></div></div>'
+    +'<div class="row2"><div class="field"><label>מגבלת תמונות (ריק=ללא)</label><input type="number" id="adm-ev-limit" value="'+esc(e.photoLimit||'')+'"/></div>'
+    +'<div class="field"><label>סכום ששולם ₪</label><input type="number" id="adm-ev-paid-amount" value="'+esc(typeof e.paidAmount==='number'?e.paidAmount:'')+'"/></div></div>'
+    +'<div class="field"><label>העברת בעלות לאימייל לקוח רשום</label><input type="email" id="adm-ev-owner-email" placeholder="ריק = בלי שינוי"/></div>'
+    +'<button class="btn-primary" style="width:100%;margin:8px 0 0;" onclick="admSaveEventSettings(decodeURIComponent(\''+escJsArg(code)+'\'))">שמור ניהול →</button></div>'
+    +'<button class="btn-primary" onclick="enterEventAsAdmin(decodeURIComponent(\''+escJsArg(code)+'\'))">כנס לאירוע →</button>'
+    +'<div style="display:flex;gap:8px;margin:0 18px;"><button class="btn-ghost" style="margin:0;flex:1;" onclick="admExportEvent(decodeURIComponent(\''+escJsArg(code)+'\'))">📥 ייצוא</button><button class="btn-ghost btn-danger" style="margin:0;flex:1;" onclick="deleteAdminEvent(decodeURIComponent(\''+escJsArg(code)+'\'))">🗑 מחק</button></div>';
+}
+async function admRevokeManager(code,uid){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
+  if(!confirm('לבטל את הרשאת מנהל האירוע?'))return;
+  try{
+    await db.collection('events').doc(code).collection('managers').doc(uid).update({active:false,revokedAt:new Date().toISOString()});
+    toast('✓ הרשאת המנהל בוטלה');
+    admShowEvent(code);
+  }catch(e){toast('⚠ ביטול ההרשאה נכשל');}
+}
+async function admSaveEventSettings(code){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
+  const status=document.getElementById('adm-ev-status').value;
+  const cameras=parseInt(document.getElementById('adm-ev-cameras').value,10);
+  const storageGB=parseInt(document.getElementById('adm-ev-storage').value,10);
+  const limitRaw=document.getElementById('adm-ev-limit').value;
+  const amountRaw=document.getElementById('adm-ev-paid-amount').value;
+  const ownerEmail=document.getElementById('adm-ev-owner-email').value.trim().toLowerCase();
+  const patch={
+    pilot:status==='pilot',paid:status==='paid',
+    free:status==='pilot',freePlan:status==='pilot',
+    cameras:isNaN(cameras)?15:cameras,
+    storageGB:isNaN(storageGB)?25:storageGB,
+    photoLimit:limitRaw===''?null:parseInt(limitRaw,10),
+    paidAmount:amountRaw===''?null:parseFloat(amountRaw)
+  };
+  if(ownerEmail){
+    const client=_admData.users.find(function(u){return (u.email||'').toLowerCase()===ownerEmail;});
+    if(!client){toast('⚠ לא נמצא לקוח רשום עם האימייל הזה');return;}
+    patch.ownerId=client.uid;patch.ownerName=client.fullName||client.name||client.email;
+  }
+  try{
+    await db.collection('events').doc(code).update(patch);
+    await db.collection('events').doc(code).collection('auditLog').add({
+      action:'admin_settings_changed',eventCode:code,
+      userId:mpCurrentUser?mpCurrentUser.uid:'',role:'admin',
+      timestamp:new Date().toISOString(),details:{status:status}
+    }).catch(function(){});
+    _admData.loadedAt=0;
+    toast('✓ הגדרות האירוע נשמרו');
+    admShowEvent(code);
+  }catch(e){toast('⚠ שמירת ההגדרות נכשלה');}
+}
+function enterEventAsAdmin(code){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
+  window.open('index.html?code='+encodeURIComponent(code),'_blank','noopener,noreferrer');
+  toast('נפתח קישור האורח של האירוע. ניהול המערכת נשאר רק בדף הנפרד הזה.');
+}
+function admShowClient(email){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
+  admCurrentView='client';_admSyncBackBtn();
+  const u=_admData.users.find(function(x){return x.email===email;})||DB.users.find(function(x){return x.email===email;});
+  if(!u){toast('⚠ הלקוח לא נמצא');return;}
+  const owned=_admData.events.filter(function(e){return e.ownerId===u.uid;});
+  document.getElementById('adm-body').innerHTML=
+    '<div style="padding:10px 18px 0;"><button onclick="admBack()" style="background:none;border:none;color:var(--neon);font-size:13px;cursor:pointer;font-family:var(--fb);">‹ חזרה</button></div>'
+    +'<div class="card card-neon"><div class="card-label neon">'+esc(u.fullName||u.name||u.email)+'</div>'
+    +'<div class="sum-row"><span>אימייל</span><span>'+esc(u.email||'—')+'</span></div>'
+    +'<div class="sum-row"><span>טלפון</span><span>'+esc(u.phone||'—')+'</span></div>'
+    +'<div class="sum-row"><span>נרשם</span><span>'+esc(u.createdAt?new Date(u.createdAt).toLocaleDateString('he-IL'):'לא ידוע')+'</span></div>'
+    +'<div class="sum-row"><span>כניסה אחרונה</span><span>'+esc(u.lastLoginAt?new Date(u.lastLoginAt).toLocaleDateString('he-IL'):'לא ידוע')+'</span></div>'
+    +'<div class="sum-row"><span>אירועים שפתח</span><span>'+owned.length+'</span></div></div>'
+    +(owned.length?owned.map(function(e){return '<div class="card" style="cursor:pointer;" onclick="admShowEvent(decodeURIComponent(\''+escJsArg(e.code)+'\'))"><div style="font-size:13px;color:var(--text1);">'+esc(e.name||e.code)+'</div><div style="font-size:10px;color:var(--text3);">'+esc(e.date||'')+' · '+esc(e.code)+'</div></div>';}).join(''):'')
+    +'<div style="display:flex;gap:8px;margin:0 18px;"><button class="btn-ghost" style="margin:0;flex:1;" onclick="sendMsgTo(decodeURIComponent(\''+escJsArg(email)+'\'))">✉ שלח מייל</button><button class="btn-ghost btn-danger" style="margin:0;flex:1;" onclick="deleteUser(decodeURIComponent(\''+escJsArg(email)+'\'))">🗑 מחק רישום</button></div>';
+}
+function sendMsgTo(email){window.location.href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('הודעה מ-Momenpix');}
+
+function downloadCSV(rows,filename){
+  if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
+  const cell=function(v){
+    let t=String(v==null?'':v);
+    if(/^[=+\-@\t\r]/.test(t))t="'"+t; // מניעת נוסחה בגיליון
+    return '"'+t.replace(/"/g,'""')+'"';
+  };
+  const csv=rows.map(function(r){return r.map(cell).join(',');}).join('\n');
+  const blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=filename;a.click();
+  setTimeout(function(){URL.revokeObjectURL(a.href);},1000);
+  toast('✓ '+filename);
+}
+function exportAllEvents(){
+  const rows=[['קוד','שם','תאריך','שעת התחלה','שעת סיום','בעל אירוע','מצב','תמונות בשרת','ענן']];
+  _admData.events.forEach(function(e){rows.push([e.code,e.name||'',e.date||'',e.startTime||'',e.endTime||'',e.ownerName||e.ownerId||'',e.adminCreated?'מנהל מערכת':e.paid?'משולם':e.pilot?'פיילוט חינמי':'טיוטה',typeof _admData.photoCounts[e.code]==='number'?_admData.photoCounts[e.code]:'',e.storage&&e.storage.cloudName?e.storage.cloudName:'']);});
+  downloadCSV(rows,'momenpix_events.csv');
+}
+function exportAllClients(){
+  const rows=[['שם','אימייל','טלפון','תאריך הרשמה','כניסה אחרונה','אירועים שפתח']];
+  _admData.users.forEach(function(u){rows.push([u.fullName||u.name||'',u.email||'',u.phone||'',u.createdAt||'',u.lastLoginAt||'',_admData.events.filter(function(e){return e.ownerId===u.uid;}).length]);});
+  downloadCSV(rows,'momenpix_clients.csv');
+}
+function exportRevenue(){
+  const rows=[['קוד','שם','תאריך','מצב','הכנסה מתועדת']];
+  _admData.events.forEach(function(e){rows.push([e.code,e.name||'',e.date||'',e.paid?'משולם':e.pilot?'פיילוט חינמי':'אחר',typeof e.paidAmount==='number'?e.paidAmount:0]);});
+  downloadCSV(rows,'momenpix_revenue.csv');
+}
+function exportStorage(){
+  const rows=[['קוד','שם','תמונות בשרת','ענן בעל האירוע','תיקייה']];
+  _admData.events.forEach(function(e){rows.push([e.code,e.name||'',typeof _admData.photoCounts[e.code]==='number'?_admData.photoCounts[e.code]:'',e.storage&&e.storage.cloudName?e.storage.cloudName:'',e.storage&&e.storage.folder?e.storage.folder:'']);});
+  downloadCSV(rows,'momenpix_storage.csv');
+}
+function admExportEvent(code){
+  const e=_admData.events.find(function(ev){return ev.code===code;})||DB.events.find(function(ev){return ev.code===code;});
+  if(!e)return;
+  const rows=[['שדה','ערך'],['קוד',e.code],['שם',e.name||''],['תאריך',e.date||''],['בעל אירוע',e.ownerName||e.ownerId||''],['מצב',e.paid?'משולם':e.pilot?'פיילוט חינמי':'אחר'],['תמונות בשרת',typeof _admData.photoCounts[code]==='number'?_admData.photoCounts[code]:''],['ענן',e.storage&&e.storage.cloudName?e.storage.cloudName:'']];
+  downloadCSV(rows,'event_'+code+'.csv');
+}
+async function admLogout(){
+  clearAdminSession();
+  _admData={events:[],users:[],photoCounts:{},loadedAt:0,error:''};
+  const body=document.getElementById('adm-body');if(body)body.innerHTML='';
+  const notif=document.getElementById('adm-notif');if(notif)notif.style.display='none';
+  try{
+    if(mpCurrentUser && !mpCurrentUser.isAnonymous)await mpSignOut();
+  }catch(e){}
+  document.getElementById('adm-login-view').style.display='flex';
+  document.getElementById('adm-dash').style.display='none';
+}
+
 </script>
 </body>
 </html>

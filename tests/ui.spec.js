@@ -75,12 +75,11 @@ test('4. Manager button is FOURTH and clickable — opens manager_entry screen',
   await expect(page.locator('#s-manager_entry')).toBeVisible({ timeout: 5000 });
 });
 
-test('5. Admin button hidden by default — not visible to public (P0)', async ({ page }) => {
+test('5. No dashboard button or hint in public app', async ({ page }) => {
   await openApp(page);
-  const btn = page.getByTestId('btn-admin-entry');
-  // P0-FIX: Admin button must be hidden from public home screen.
-  // Admin accesses via ?screen=admin path only.
-  await expect(btn).toBeHidden();
+  await expect(page.getByTestId('btn-admin-entry')).toHaveCount(0);
+  await expect(page.locator('#s-admin')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('דשבורד מנהל מערכת');
 });
 
 test('6. Create Event button NOT visible before login', async ({ page }) => {
@@ -88,14 +87,12 @@ test('6. Create Event button NOT visible before login', async ({ page }) => {
   await expect(page.getByTestId('btn-new-event')).toBeHidden();
 });
 
-test('7. Admin login screen reachable via ?screen=admin — shows email and password fields (P0)', async ({ page }) => {
-  // P0-FIX: Admin button is hidden. Admin must use ?screen=admin path.
+test('7. ?screen=admin in public app shows no dashboard', async ({ page }) => {
   await page.goto(BASE_URL + '?screen=admin', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
   await page.waitForTimeout(400);
-  await expect(page.locator('#s-admin')).toBeVisible({ timeout: 5000 });
-  await expect(page.getByTestId('adm-email')).toBeVisible({ timeout: 5000 });
-  await expect(page.getByTestId('adm-pass')).toBeVisible();
+  await expect(page.locator('#s-admin')).toHaveCount(0);
+  await expect(page.locator('#s-home')).toBeVisible({ timeout: 5000 });
 });
 
 test('8. Build version is visible and matches expected', async ({ page }) => {
@@ -106,12 +103,10 @@ test('8. Build version is visible and matches expected', async ({ page }) => {
   expect(versionText.trim()).toBe(EXPECTED_BUILD);
 });
 
-test('9. Guest cannot access admin screen directly', async ({ page }) => {
+test('9. Guest cannot access dashboard from public app', async ({ page }) => {
   await page.goto(BASE_URL + '?screen=admin', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#app', { timeout: 10000 });
-  const dashboard = page.locator('#adm-dash');
-  const isHidden = await dashboard.isHidden().catch(() => true);
-  expect(isHidden).toBeTruthy();
+  await expect(page.locator('#adm-dash')).toHaveCount(0);
 });
 
 test('10. Home screen renders correctly', async ({ page }) => {
@@ -120,8 +115,7 @@ test('10. Home screen renders correctly', async ({ page }) => {
   await expect(page.locator('#s-home')).toBeVisible();
   await expect(page.getByTestId('btn-guest-entry')).toBeVisible();
   await expect(page.getByTestId('btn-manager-entry')).toBeVisible();
-  // P0-FIX: Admin button hidden from public home screen
-  await expect(page.getByTestId('btn-admin-entry')).toBeHidden();
+  await expect(page.getByTestId('btn-admin-entry')).toHaveCount(0);
 });
 
 // ══════════════════════════════════════════════════════════════
@@ -187,14 +181,13 @@ test('16. Guest ?code= link still works — not broken', async ({ page }) => {
   expect(managerActive).toBe(0);
 });
 
-test('17. ?screen=admin link still works — not broken', async ({ page }) => {
+test('17. ?screen=admin does not reveal dashboard in public app', async ({ page }) => {
   await page.goto(BASE_URL + '?screen=admin',
     { waitUntil: 'domcontentloaded', timeout: 30000 });
   await page.waitForSelector('#app', { timeout: 10000 });
   await page.waitForTimeout(400);
-  // Admin screen should be active (login view shown, not broken)
-  const adminScreen = page.locator('#s-admin');
-  await expect(adminScreen).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('#s-admin')).toHaveCount(0);
+  await expect(page.locator('#s-home')).toBeVisible({ timeout: 5000 });
 });
 
 

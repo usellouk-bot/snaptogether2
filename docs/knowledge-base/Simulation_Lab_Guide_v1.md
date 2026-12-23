@@ -1,181 +1,83 @@
-[Simulation_Lab_Guide_v1.md](https://github.com/user-attachments/files/29462618/Simulation_Lab_Guide_v1.md)
-# Simulation_Lab_Guide_v1.md
 # MomenPix — Simulation Lab Guide
-Version 1.0 | June 2026
 
----
+עודכן: 23 בדצמבר 2026
 
-## 1. מה Simulation Lab בודק היום
+Simulation Lab בודק את הקוד המקומי החדש, לא את האתר הפרוס הישן. Firebase, Cloudinary, מצלמה וטביעת אצבע מוחלפים בסטאבים; שום שירות אמיתי לא נגע בבדיקות האלה.
 
-Simulation Lab בודק את הלוגיקה הפנימית של האפליקציה — בלי מכשיר אמיתי, בלי מצלמה אמיתית, ובלי Firebase אמיתי.
+## מה נבדק
 
-המטרה היא לתפוס תקלות קריטיות לפני שהן מגיעות למשתמשים אמיתיים.
+- מלאי כפתורים/שדות/קישורים ומטפלים חסרים.
+- כניסה, הרשמה, איפוס סיסמה, בית עם אירועים שפתחתי בנפרד מאירועים שאני מנהל בהם.
+- תפקידים: בעל אירוע, מנהל אירוע שאינו בעלים, אורח, מנהל מערכת.
+- טביעת אצבע כמנעול מכשיר מעל חיבור קיים, עם WebAuthn מדומה.
+- ענן בעל אירוע בפיילוט, בלי מגבלת תמונות.
+- מצלמה, ImageCapture, burst, וידאו, תור העלאה, כשל ענן, רישום חוזר בלי כפילות.
+- גלריה, סינון לפי שעה/מצלם, הסתרה מהקרנה, מחיקה, pagination.
+- הקרנה סלקטיבית: מטושטשות/חשוכות לא עולות למסך, טובות קודם, גלריה מלאה.
+- דשבורד מנהל מערכת: נתוני שרת, חיפוש, פירוט, סיסמה, ייצוא CSV בטוח, הכנסה/אחסון בלי מספרים מומצאים.
+- תהליכים בהמתנה מסומנים בכנות: אלבום, קליפ, עננים אחרים, פנורמה, Analytics.
+- צ׳אט אירוע אמיתי מול סטאב Firestore, סינון, ZIP לבעלים בלבד.
 
-Phase 1 מכסה את הסיכונים הגבוהים ביותר:
+## איך מריצים
 
-- מה קורה כשה-ImageCapture לא קיים בדפדפן
-- מה קורה כש-ImageCapture עובד תקין
-- שה-Blob לעולם לא מגיע לתור ה-Upload או ל-IDB
-- מה קורה כש-Cloudinary נכשל
-
----
-
-## 2. ארבע הבדיקות של Phase 1
-
-| מספר | שם | מה נבדק |
-|---|---|---|
-| MVP-01 | ImageCapture לא קיים | האפליקציה עוברת אוטומטית למסלול המצלמה הרגיל — בלי קריסה |
-| MVP-02 | ImageCapture עובד תקין | התמונה עוברת: Blob ← מסך ← watermark ← dataURL ← uploadPhoto |
-| MVP-03 | Blob לא מגיע ל-uploadPhoto | הכלל הקריטי ביותר — uploadPhoto מקבל תמיד string, לעולם לא Blob |
-| MVP-04 | Cloudinary נכשל | הפריט נשאר בתור ה-IDB — לא אובד |
-
----
-
-## 3. איך מריצים את הבדיקות
-
-### בדיקות סטטיות
-
-פותחים טרמינל בתיקיית הפרויקט ומריצים:
-
-```
+```bash
+node tests/syntax-check.js
 node tests/check-index.js
+npx playwright test tests/simulation/core/ -c playwright.simulation.config.js --retries=0
+npx playwright test tests/ui.spec.js --config=playwright.config.js --retries=0
+npx playwright test tests/simulation/experimental/ -c playwright.simulation.config.js --retries=0
 ```
 
-תוצאה צפויה: 160/160 ✅
+חוקי Firestore דורשים אמולטור עם Java ו־Firebase CLI:
 
----
-
-### בדיקות Playwright רגילות
-
-```
-npx playwright test
+```bash
+firebase emulators:start --only firestore --project momenpix-rules-test --config firebase.json
+npx jest tests/firestore-rules.test.js --testTimeout=30000 --forceExit
 ```
 
-תוצאה צפויה: 17/17 ✅
+ב־CI האמולטור מותקן ורץ לפני בדיקות החוקים. אסור לפרסם חוקים לפני שהן ירוקות ב־CI.
 
----
+## תוצאות מקומיות אחרונות — 23 בדצמבר 2026
 
-### בדיקות Simulation
+| בדיקה | תוצאה |
+|---|---:|
+| תחביר JS | עבר, 3 בלוקי סקריפט |
+| סטטי | 276/276 |
+| סימולציה core | 48/48 |
+| UI | 60/60 |
+| סימולציה experimental | 15/15 |
+| חוקי Firestore | 97 בדיקות כתובות; לא רצו מקומית כי אין Java/Firebase CLI במכונה הזו; חובה ירוק ב־CI לפני פרסום חוקים |
 
+## מה סימולציה לא מוכיחה
+
+- טביעת אצבע/פנים בטלפון האמיתי של עוזי.
+- מייל איפוס סיסמה שמגיע לתיבה אמיתית.
+- יצירת אירוע והעלאה/הורדה מול Cloudinary אמיתי של בעל אירוע.
+- מצלמת אייפון אמיתית, איכות תמונה, פלאש, פוקוס.
+- הזמנת מנהל בחשבון/מכשיר שני וחזרה למחרת.
+- מסך הקרנה באולם.
+- כוונון סף איכות על תמונות אירוע אמיתיות.
+- עומס אירוע גדול: תור, גלריה ו־ZIP.
+
+## קבצים
+
+```text
+tests/check-index.js
+tests/syntax-check.js
+tests/firestore-rules.test.js
+tests/ui.spec.js
+tests/mocks/app-stubs.js
+tests/simulation/core/
+  camera.core.spec.js
+  comprehensive-fix.core.spec.js
+  download.core.spec.js
+  full-coverage.core.spec.js
+  owner-cloud.core.spec.js
+  projection-quality.core.spec.js
+  reliability.core.spec.js
+  security.core.spec.js
+tests/simulation/experimental/
+  camera.experimental.spec.js
+  upload.experimental.spec.js
+  ux001.experimental.spec.js
 ```
-npx playwright test -c playwright.simulation.config.js
-```
-
-תוצאה צפויה: 4/4 ✅
-
----
-
-## 4. מה PASS ומה FAIL בכל בדיקה
-
-### MVP-01 — ImageCapture לא קיים
-
-| תוצאה | קריטריון |
-|---|---|
-| PASS | האפליקציה לא קורסת, מסלול המצלמה הרגיל רץ, אין Blob ב-IDB |
-| FAIL | קריסה, שגיאה בקונסול הקשורה ל-ImageCapture, או Blob ב-IDB |
-
----
-
-### MVP-02 — ImageCapture עובד תקין
-
-| תוצאה | קריטריון |
-|---|---|
-| PASS | הפונקציה רצה בלי שגיאה, אין Blob ב-IDB, כל פריט ב-IDB מתחיל ב-data: |
-| FAIL | שגיאת JavaScript, Blob הגיע ל-IDB, או uploadPhoto לא נקרא |
-
----
-
-### MVP-03 — Blob לא מגיע ל-uploadPhoto
-
-| תוצאה | קריטריון |
-|---|---|
-| PASS | uploadPhoto נקרא תמיד עם string שמתחיל ב-data: — לעולם לא עם Blob |
-| FAIL | uploadPhoto קיבל Blob, או שהסוג של הארגומנט אינו string |
-
----
-
-### MVP-04 — Cloudinary נכשל
-
-| תוצאה | קריטריון |
-|---|---|
-| PASS | אחרי כל הניסיונות — הפריט עדיין נמצא ב-IDB, לא אבד |
-| FAIL | הפריט נעלם מה-IDB אחרי כישלון, כלומר נמחק בטעות |
-
----
-
-## 5. מה עדיין לא מכוסה
-
-| נושא | סיבה |
-|---|---|
-| כניסה למערכת (Login) | דורש Firebase Emulator — Phase 2 |
-| צילום בלי חיבור לאינטרנט (Offline) | דורש Firebase Auth — Phase 2 |
-| חזרה לאינטרנט וריקון התור (Queue Drain) | דורש Firebase Auth — Phase 2 |
-| הפרדת Admin מ-Owner בצורה מלאה | דורש Firebase Auth — Phase 2 |
-| מצב לילה (Night Mode) | דורש מצלמה אמיתית — ידני בלבד |
-| פלאש/פנס | דורש מכשיר אמיתי — ידני בלבד |
-| Burst mode על מכשיר אמיתי | דורש מכשיר אמיתי — ידני בלבד |
-
----
-
-## 6. מה נשאר ידני
-
-הדברים האלה לא ניתן לבדוק במחשב — חייבים טלפון אמיתי:
-
-| בדיקה | מכשיר |
-|---|---|
-| איכות התמונה בפועל — האם מעל 2000px | Android Chrome |
-| Watermark נראה בתמונה שנשמרה ב-Cloudinary | Android Chrome |
-| Burst mode עובד אחרי הוספת ImageCapture | Android Chrome |
-| האפליקציה עובדת על iPhone ב-Safari | iPhone Safari |
-| צילום יחיד על Android — 3 תמונות ברצף | Android Chrome |
-
-הבדיקות האלה מתועדות ב-ImageCapture Validation Checklist שנוצר מוקדם יותר.
-
----
-
-## 7. תנאים לפתיחת Phase 2
-
-Phase 2 יפתח רק אחרי שכל התנאים האלה מתקיימים:
-
-| תנאי | סטטוס |
-|---|---|
-| Phase 1 רץ ירוק מקומית — 4/4 | ממתין לאימות מקומי |
-| CI ירוק אחרי העלאת הקבצים | ✅ אושר |
-| 160/160 static tests עדיין עוברים | ✅ אושר |
-| 17/17 Playwright UI tests עדיין עוברים | ממתין לאימות מקומי |
-| אישור מפורש לפתיחת Phase 2 | ממתין |
-
-Phase 2 ידרוש:
-
-- Firebase Emulator (Auth + Firestore)
-- קובץ `.env.test` עם כתובות ה-Emulator
-- חבילת `wait-on` ב-package.json
-- שינוי בקובץ GitHub Actions
-
----
-
-## 8. איפה הקבצים נמצאים
-
-```
-snaptogether2/
-│
-├── playwright.simulation.config.js     ← הגדרות להרצת simulation בלבד
-│
-└── tests/
-    ├── check-index.js                  ← בדיקות סטטיות (160 בדיקות) — לא שונה
-    ├── ui.spec.js                      ← בדיקות Playwright רגילות (17 בדיקות) — לא שונה
-    │
-    ├── mocks/
-    │   ├── imagecapture.mock.js        ← מדמה ImageCapture: קיים / נכשל / לא קיים
-    │   ├── cloudinary.mock.js          ← מדמה Cloudinary: הצלחה / כישלון
-    │   └── idb.mock.js                 ← קורא את תור ה-IDB לצורך אימות
-    │
-    └── simulation/
-        ├── camera.sim.spec.js          ← MVP-01, MVP-02, MVP-03
-        └── upload.sim.spec.js          ← MVP-04
-```
-
----
-
-*מסמך זה מתעדכן בתחילת כל Phase חדש.*
-*לא לשנות קוד ייצור לפני אישור מפורש.*

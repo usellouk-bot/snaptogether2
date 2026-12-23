@@ -68,7 +68,7 @@ console.log('\n[4] מסכים');
 const screens = [
   'home','login','register','guest','welcome',
   'create','share','camera','gallery','filter',
-  'admin','package','payment','cloud',
+  'package','payment','cloud',
   'edit_event','scenarios','live','album','clip',
   'storage','download','ai_package'
 ];
@@ -95,7 +95,7 @@ check('function back() קיימת',        html.includes('function back()'));
 check('function home() קיימת',        html.includes('function home()'));
 check('function toast() קיימת',       html.includes('function toast('));
 check('GUEST_ALLOWED קיים',           html.includes("const GUEST_ALLOWED=["));
-check('ADMIN_SCREENS קיים',           html.includes("const ADMIN_SCREENS=["));
+check('אין מסך/נתיב דשבורד באפליקציה הציבורית', !/admin|דשבורד|מנהל מערכת/i.test(html));
 
 // ── 7. זכויות יוצרים ─────────────────────────────────────────
 console.log('\n[7] זכויות יוצרים');
@@ -135,12 +135,12 @@ check('ST-MGR-002: doDL() חוסמת Manager',
     return block.includes('manager') || block.includes('Manager');
   })());
 // ST-MGR-003: submitCreate() חוסמת Manager
-check('ST-MGR-003: submitCreate() חוסמת Manager',
+check('ST-MGR-003: מנהל באירוע אחר יכול לפתוח אירוע משלו, מסכי בעלים חסומים בניווט',
   (()=>{
     const scIdx = html.indexOf('function submitCreate()');
     const nextFn = html.indexOf('\nfunction ', scIdx+1);
     const block = html.slice(scIdx, nextFn > scIdx ? nextFn : scIdx+3000);
-    return block.includes('manager') || block.includes('Manager') || block.includes('isManagerSession');
+    return block.includes('מנהל באירוע אחר יכול לפתוח אירוע משלו') && html.includes('ownerScreens') && html.includes('canOwnEvent()');
   })());
 // ST-MGR-004: nav() חוסמת Manager ממסכי payment/package/storage/download/scenarios
 check('ST-MGR-004: MANAGER_BLOCKED array קיים',
@@ -167,9 +167,8 @@ check('ST-MGR-007: canCaptureNow() לא מתיר bypass ל-Manager',
     const block = html.slice(fnIdx, nextFn > fnIdx ? nextFn : fnIdx+500);
     // חוק: manager חייב להיות ב-isEventActive() path — לא ב-bypass
     // אם מנהל מקבל true ישירות כמו admin — זה כישלון
-    const adminBypass = block.includes("role==='admin'") || block.includes('isAdminSession()');
     const managerBypass = block.includes("role==='manager'") && !block.includes('isEventActive');
-    return adminBypass && !managerBypass;
+    return !managerBypass;
   })());
 
 // ── 10. Manager Invite UX ─────────────────────────────────────
@@ -213,9 +212,8 @@ check('ST-INV-010: ?code= לאורח לא נשבר',
     const block = html.slice(dlIdx, dlIdx+6000);
     return block.includes("params.get('code')") && block.includes('hydrateEvFromFirestore');
   })());
-check('ST-INV-011: ?screen=admin לא נשבר',
-  html.includes('function checkAdminURL') &&
-  html.includes("params.get('screen')"));
+check('ST-INV-011: אין נתיב דשבורד באפליקציה הציבורית',
+  !html.includes('checkAdminURL') && !html.includes('screen=admin'));
 
 // ── 11. Home Screen Flow ──────────────────────────────────────
 console.log('\n[11] Home Screen Flow');
@@ -251,13 +249,13 @@ check('ST-FLOW-004: renderHome מציג צור אירוע לכל מאומת (ל�
     // Must NOT restrict to isAdminSession only
     return block.includes('canCreateEvent') || block.includes('!mpCurrentUser.isAnonymous');
   })());
-check('ST-FLOW-005: submitCreate שומר ישירות לכל Owner (לא רק Admin)',
+check('ST-FLOW-005: submitCreate שומר ישירות לכל Owner כפיילוט (לא paid מזויף)',
   (()=>{
     const scIdx = html.indexOf('function submitCreate()');
     const next = html.indexOf('\nfunction ', scIdx+1);
     const block = html.slice(scIdx, next);
-    // paid=true must be set for all (pilot mode) not only adminCreated
-    return block.includes('S.ev.paid=true') && block.includes("nav('share')");
+    return block.includes('S.ev.paid=false') && block.includes('S.ev.pilot=')
+      && !block.includes('S.ev.paid=true') && block.includes("nav('share')");
   })());
 check('ST-FLOW-006: ownerId = mpCurrentUser.uid ב-submitCreate',
   (()=>{
@@ -303,7 +301,7 @@ check('ST-OWN-004: renderHome מציג צור אירוע לכל מאומת שא�
     const idx = html.indexOf('function renderHome()');
     const next = html.indexOf('\nfunction ', idx+1);
     const block = html.slice(idx, next);
-    return block.includes('!mpCurrentUser.isAnonymous') && block.includes('canCreateEvent');
+    return block.includes('isRealUser') && block.includes('owner-btns');
   })());
 check('ST-OWN-005: submitCreate לא מפנה לpackage בגרסת פיילוט',
   (()=>{
@@ -377,18 +375,17 @@ check('ST-MGR-INV-001: claimManagerInvite מנווט למסך מנהל אחרי 
   })());
 check('ST-MGR-INV-002: loadEv מנווט Manager למסך מנהל (לא share)',
   (()=>{
-    const idx = html.indexOf('function loadEv(');
-    const next = html.indexOf('\nfunction ', idx+1);
-    const block = html.slice(idx, next);
-    return block.includes('isManagerSession()') &&
-           (block.includes("nav('manager_dashboard')") || block.includes("nav('gallery')"));
+    const idx = html.indexOf('async function loadEv(');
+    const block = html.slice(idx, idx+2500);
+    return block.includes('resolveManagerRole(code)') &&
+           block.includes("nav('manager_dashboard')") &&
+           block.includes("nav('share')");
   })());
-check('ST-MGR-INV-003: renderHome מסנן Manager לאירוע מוקצה בלבד',
+check('ST-MGR-INV-003: בית מפריד אירועים שפתחתי מאירועים שאני מנהל בהם',
   (()=>{
-    const idx = html.indexOf('function renderHome()');
-    const next = html.indexOf('\nfunction ', idx+1);
-    const block = html.slice(idx, next);
-    return block.includes('_managerVerifiedCode') && block.includes('isManagerSession()');
+    return html.includes('_homeOwnedEvents') && html.includes('_homeManagedEvents')
+      && html.includes('האירועים שפתחתי') && html.includes('אירועים שאני מנהל בהם')
+      && html.includes("collectionGroup('managers')");
   })());
 check('ST-MGR-INV-004: הודעת וואטסאפ כוללת שם אירוע',
   (()=>{
@@ -413,10 +410,7 @@ check('ST-MGR-INV-006: הודעת וואטסאפ מציינת מה אסור (ת�
   })());
 check('ST-MGR-INV-007: הודעת "כבר מומש" כאשר invite נתבע שוב',
   (()=>{
-    const idx = html.indexOf('function doClaimInvite()');
-    const next = html.indexOf('\nfunction ', idx+1);
-    const block = html.slice(idx, next);
-    return block.includes('כבר מומש') || block.includes('already_claimed');
+    return html.includes('כבר מומש') && html.includes('מנהל פעיל חוזר לפי רשומת המנהל');
   })());
 
 // ── 15. Manager Dashboard ─────────────────────────────────────
@@ -581,58 +575,16 @@ check('P0-01d: doLogin() קורא home() אחרי כניסה מוצלחת',
     return slice.includes('home();');
   });
 
-// P0-02: activateAdminSession() must NOT write to localStorage
-check('P0-02a: activateAdminSession() לא כותב mp_admin_session ל-localStorage',
+// P0-02: הדשבורד נפרד לגמרי מהאפליקציה הציבורית
+check('P0-02a: אין קוד דשבורד/אדמין באפליקציה הציבורית',
+  () => !/admin|דשבורד|מנהל מערכת/i.test(html));
+check('P0-02b: אין כפתור/קישור/מסך דשבורד באפליקציה הציבורית',
+  () => !html.includes('btn-admin-entry') && !html.includes('id="s-admin"')
+    && !html.includes('openAdminDashboard') && !html.includes('screen=admin'));
+check('P0-02c: מטמון האפליקציה הציבורית לא כולל את הדף הנפרד',
   () => {
-    const idx = html.indexOf('function activateAdminSession()');
-    const slice = stripCommentLines(html.slice(idx, idx + 500));
-    return !slice.includes("localStorage.setItem('mp_admin_session'") &&
-           !slice.includes('localStorage.setItem("mp_admin_session"');
-  });
-check('P0-02b: activateAdminSession() לא כותב mp_admin_email ל-localStorage',
-  () => {
-    const idx = html.indexOf('function activateAdminSession()');
-    const slice = stripCommentLines(html.slice(idx, idx + 500));
-    return !slice.includes("localStorage.setItem('mp_admin_email'") &&
-           !slice.includes('localStorage.setItem("mp_admin_email"');
-  });
-check('P0-02c: activateAdminSession() כותב mp_admin_session ל-sessionStorage',
-  () => {
-    const idx = html.indexOf('function activateAdminSession()');
-    return html.slice(idx, idx + 500).includes("sessionStorage.setItem('mp_admin_session','1')");
-  });
-check('P0-02d: activateAdminSession() כותב mp_admin_email ל-sessionStorage',
-  () => {
-    const idx = html.indexOf('function activateAdminSession()');
-    return html.slice(idx, idx + 500).includes("sessionStorage.setItem('mp_admin_email'");
-  });
-
-// P0-03: Admin entry button hidden by default
-check('P0-03a: btn-admin-entry מוסתר ב-HTML (display:none)',
-  () => /id="btn-admin-entry"[^>]*style="[^"]*display:none/.test(html));
-check('P0-03b: btn-admin-entry מכיל id לשליטה מ-JS',
-  () => html.includes('id="btn-admin-entry"'));
-check("P0-03c: renderHome() מגדיר adminEntryBtn.style.display='none'",
-  () => html.includes("adminEntryBtn.style.display='none'") ||
-        html.includes('adminEntryBtn.style.display = "none"'));
-
-// P0-04: isAdminSession() multi-factor checks intact
-check('P0-04a: isAdminSession() בודק sessionStorage mp_admin_session',
-  () => {
-    const idx = html.indexOf('function isAdminSession()');
-    return html.slice(idx, idx + 1100).includes("sessionStorage.getItem('mp_admin_session')");
-  });
-check('P0-04b: isAdminSession() בודק email match מול mpCurrentUser.email',
-  () => {
-    const idx = html.indexOf('function isAdminSession()');
-    const slice = html.slice(idx, idx + 1100);
-    return slice.includes('mpCurrentUser.email===_adminEmail') ||
-           slice.includes('mpCurrentUser.email === _adminEmail');
-  });
-check('P0-04c: isAdminSession() שומר DB.currentUser.role check (legacy guard)',
-  () => {
-    const idx = html.indexOf('function isAdminSession()');
-    return html.slice(idx, idx + 1100).includes("role==='admin'");
+    const sw = fs.readFileSync(path.join(__dirname, '..', 'sw.js'), 'utf8');
+    return !sw.includes("'./admin.html'") && sw.includes('admin\\.html');
   });
 
 // ── P1-IC: ImageCapture Quality Improvement (June 2026) ─────────────────────
@@ -842,13 +794,16 @@ check('DL-03: doDL קוראת ל-fbGetAllPhotos ולא ל-fbGetPhotos',
     return block.includes('fbGetAllPhotos(') && !block.includes('fbGetPhotos(');
   })());
 
-check('DL-04: fbGetPhotos עדיין מכילה .limit(200) — לא שונתה',
+check('DL-04: fbGetPhotos — 200 חדשות ממוינות + pagination',
   (() => {
     const idx = html.indexOf('async function fbGetPhotos(');
     if (idx === -1) return false;
     const nextFn = html.indexOf('\nasync function ', idx + 1);
     const block = html.slice(idx, nextFn > idx ? nextFn : idx + 500);
-    return block.includes('.limit(200)');
+    return block.includes("orderBy('uploadedAt','desc')")
+      && block.includes('pageLimit=(pageOpts&&pageOpts.limit)||200')
+      && block.includes('startAfter(startAfterDoc)')
+      && block.includes('_hasMore');
   })());
 
 
@@ -876,15 +831,16 @@ check('ST-CLOUD-005: submitCreate בודק חיבור ושומר storage',
     return block.includes('testCloudinaryConnection(storage)') && block.includes('storage:storage');
   })());
 check('ST-CLOUD-006: hydrate טוען storage מ-Firestore',
-  html.includes('storage:           fbEv.storage'));
+  html.includes('S.ev=Object.assign({},fbEv') && html.includes('S.scList=S.ev.scenarios'));
 check('ST-CLOUD-007: העלאת תמונה משתמשת בענן האירוע עם fallback',
   (() => {
     const idx = html.indexOf('async function uploadToCloudinary(');
     const next = html.indexOf('\nasync function ', idx + 1);
     const block = html.slice(idx, next > idx ? next : idx + 4000);
     return block.includes('resolveEventStorage(eventCode,explicitStorage)')
-      && block.includes('storage?storage.uploadPreset:UPLOAD_PRESET')
-      && block.includes('storage?storage.cloudName:CLOUD_NAME');
+      && block.includes('cloudinaryUpload({')
+      && html.includes('storage?storage.uploadPreset:UPLOAD_PRESET')
+      && html.includes('storage?storage.cloudName:CLOUD_NAME');
   })());
 check('ST-CLOUD-008: העלאת וידאו משתמשת בענן האירוע עם fallback',
   (() => {
@@ -892,7 +848,8 @@ check('ST-CLOUD-008: העלאת וידאו משתמשת בענן האירוע ע
     const next = html.indexOf('\n// ', idx + 1);
     const block = html.slice(idx, next > idx ? next : idx + 1500);
     return block.includes('resolveEventStorage(eventCode,explicitStorage)')
-      && block.includes('storage?storage.cloudName:CLOUD_NAME');
+      && block.includes('cloudinaryUpload({')
+      && html.includes('storage?storage.cloudName:CLOUD_NAME');
   })());
 check('ST-CLOUD-009: תור IndexedDB שומר storage של האירוע',
   html.includes('storage:(S.ev&&S.ev.code===eventCode)?(S.ev.storage||null)'));
@@ -904,8 +861,10 @@ check('ST-CLOUD-012: מנהל לא רואה כרטיס ענן בעריכה',
   html.includes("mgrCloud.style.display='none'"));
 check('ST-CLOUD-013: rules מאמתים צורת storage ביצירה ובעדכון בעלים',
   rules.includes('function validStorage(data)') && (rules.match(/validStorage\(request\.resource\.data\)/g) || []).length >= 2);
-check('ST-CLOUD-014: rules — מנהל מוגבל לשדות זמן בלבד (לא storage)',
-  rules.includes("hasOnly(['date','startTime','endTime','updatedAt'])"));
+check('ST-CLOUD-014: rules — מנהל מוגבל לזמנים/הקרנה בלבד (לא storage/paid)',
+  rules.includes("'projectionActive','projectionEnded']));")
+  && rules.includes('managerTimeWithinBuffer()')
+  && !rules.includes("'storage','date'"));
 check('ST-CLOUD-015: אין API secret בשדות האחסון',
   !html.includes('storage.apiSecret') && !rules.includes("'apiSecret'"));
 check('ST-CLOUD-016: הגדרות הענן המקורי נשמרו בהמתנה למודל התשלום',
@@ -937,11 +896,279 @@ console.log('\n[כיסוי מלא]');
 check('ST-COV-001: כל מטפלי onclick/onchange/oninput מוגדרים בקוד', (() => {
   const refs = new Set([...html.matchAll(/on(?:click|change|input|keydown)="([A-Za-z_$][\w$]*)\(/g)].map(m => m[1]));
   const defs = new Set([...html.matchAll(/function\s+([A-Za-z_$][\w$]*)\s*\(/g)].map(m => m[1]));
-  const ignore = new Set(['if', 'event', 'document', 'this', 'S']);
+  const ignore = new Set(['if', 'event', 'document', 'this', 'S', 'decodeURIComponent']);
   return [...refs].every(r => ignore.has(r) || defs.has(r));
 })());
 check('ST-COV-002: בדיקת סימולציית כיסוי מלא קיימת',
   fs.existsSync(path.join(__dirname, 'simulation', 'core', 'full-coverage.core.spec.js')));
+
+
+// ── אבטחה: אדמין / תשלום / XSS / Cloudinary / rules ──────────
+console.log('\n[אבטחה]');
+const adminHtml = fs.readFileSync(path.join(__dirname, '..', 'admin.html'), 'utf8');
+check('ST-SEC-001: admin.html בלי סיסמה קבועה ובלי שדה נעילה',
+  !adminHtml.includes('const PASS') && !adminHtml.includes('id="lock-pass"')
+  && !adminHtml.includes('function unlock('));
+check('ST-SEC-002: admin.html עם WebAuthn אמיתי, בלי דגל אדמין ב-storage ובלי postMessage',
+  adminHtml.includes('PublicKeyCredential')
+  && !adminHtml.includes("setItem('mp_admin_session'")
+  && !adminHtml.includes('.postMessage('));
+check('ST-SEC-003: admin.html הוא הדשבורד הנפרד עצמו, בלי הפניה לאפליקציה',
+  adminHtml.includes('id="adm-dash"') && !adminHtml.includes('screen=admin'));
+check('ST-SEC-004: doAdmLogin מאמת הרשאת אדמין לפני דשבורד ומתנתק בלי הרשאה',
+  (() => {
+    const idx = adminHtml.indexOf('function doAdmLogin()');
+    const block = adminHtml.slice(idx, idx + 2500);
+    return block.includes('verifyAdminAccess(result.user)')
+      && block.includes('אין הרשאת מנהל מערכת')
+      && block.includes('mpSignOut()');
+  })());
+check('ST-SEC-005: אין סימון paid=true מהלקוח בשום מקום',
+  !html.includes('paid=true') && !html.includes('paid: true'));
+check('ST-SEC-006: מסך תשלום בלי שדות כרטיס/CVV ובלי הנחת קופון',
+  !html.includes('id="cn"') && !html.includes('CVV')
+  && html.includes('אין כאן תשלום באשראי כרגע')
+  && html.includes('S.couponOk=false'));
+check('ST-SEC-007: פיילוט פעיל לאורח — hydrate מקבל pilot',
+  html.includes("fbEv.pilot!==true") && html.includes('S.ev=Object.assign({},fbEv'));
+check('ST-SEC-008: esc() מרכזית קיימת ומיושמת על welcomeText/צ׳אט ודשבורד נפרד',
+  html.includes('function esc(v)')
+  && html.includes('esc(S.ev.welcomeText)')
+  && html.includes('esc(m.text||')
+  && adminHtml.includes("esc(u.email||'')")
+  && adminHtml.includes('esc(e.name||'));
+check('ST-SEC-009: safeMediaUrl — https בלבד מהענן, מיושם בגלריה/הקרנה',
+  html.includes('function safeMediaUrl(u)')
+  && html.includes('safeMediaUrl(p.cloudUrl || p.url)')
+  && html.includes('safeMediaUrl(url)'));
+check('ST-SEC-010: העלאה בודקת סוג/גודל ומנקה תיקייה, context מינימלי',
+  html.includes('MAX_IMAGE_UPLOAD_BYTES') && html.includes('MAX_VIDEO_UPLOAD_BYTES')
+  && html.includes('function sanitizeCloudFolderPart(')
+  && !html.includes('deviceId=${') && !html.includes('uploaderName=${uploaderName'));
+check('ST-SEC-011: rules — אין list אירועים לאנונימי, אדמין/בעלים בלבד',
+  rules.includes('allow list: if isAdmin()')
+  && rules.includes('resource.data.ownerId == request.auth.uid')
+  && !rules.includes('allow read: if request.auth != null;'));
+check('ST-SEC-012: rules — יצירת paid/adminCreated רק לאדמין, פיילוט לא משולם',
+  rules.includes("notTrue(request.resource.data, 'paid')")
+  && rules.includes("notTrue(request.resource.data, 'adminCreated')")
+  && rules.includes("get('pilot', false) == true"));
+check('ST-SEC-013: rules — תמונות: אורח רק שלו, הקרנה רק כשפעילה, מחיקה בעלים/אדמין',
+  rules.includes('resource.data.uploaderUid == request.auth.uid')
+  && rules.includes('projectionOpen(eventCode)')
+  && rules.includes('allow delete: if isOwner(eventCode) || isAdmin();'));
+check('ST-SEC-014: rules — users לא קובע role=admin, admins לא נכתב מהלקוח',
+  rules.includes("request.resource.data.role in ['owner','manager']")
+  && rules.includes('match /admins/{uid}')
+  && rules.includes('allow create, update, delete: if false;'));
+check('ST-SEC-015: rules — הזמנות בלי list לציבור, טעינה חד-פעמית',
+  rules.includes('allow list: if isOwner(eventCode) || isAdmin();')
+  && rules.includes('resource.data.claimed == false'));
+check('ST-SEC-016: אורח שואל רק תמונות שלו ב-fbGetPhotos',
+  html.includes("q=q.where('uploaderUid','==',mpCurrentUser.uid)"));
+check('ST-SEC-017: הקרנה נכנסת אנונימית ומסננת תמונות מוסתרות',
+  html.includes('ensureGuestAuth().then(function(){')
+  && html.includes('p.hiddenFromProjection===true'));
+
+check('ST-SEC-018: escJsArg לכפתורים — אין esc() בתוך onclick',
+  html.includes('function escJsArg(v)')
+  && !/onclick="[^"]*esc\(/.test(html.replace(/escJsArg/g,''))
+  && html.includes("esc(S.ev.name||'מצגת מקדימה')"));
+check('ST-SEC-019: קוד אירוע/הזמנה אקראי חזק, הזמנה ארוכה',
+  html.includes('crypto.getRandomValues')
+  && html.includes("return 'ST'+secureRandomCode(8)")
+  && html.includes("secureRandomCode(16)")
+  && !html.includes("Math.random().toString(36).substr(2,5)"));
+check('ST-SEC-020: rules — תפוגת הזמנה בשרת ומכסות יצירה',
+  rules.includes('resource.data.expiresAt > request.time')
+  && rules.includes("duration.value(25, 'h')")
+  && rules.includes("get('cameras', 5) <= 15")
+  && rules.includes("get('photoLimit', 0) <= 50"));
+check('ST-SEC-021: תור — מחיקה רק אחרי אישור שרת, בלי העלאה כפולה',
+  html.includes('await updatePhotoCloudUrl(item.eventCode,')
+  && html.includes('item.cloudURL=cloudURL')
+  && html.includes('ts:captureId,captureId')
+  && html.includes('await saveQueueToIDB(queueItem)')
+  && html.includes('tx.oncomplete=resolve'));
+check('ST-SEC-022: רישום תמונה קבוע בלי כפילות, כשל לא נבלע',
+  html.includes("await ref.set(doc,{merge:true})")
+  && html.includes("if(data.url===photo.url||data.cloudUrl===photo.url) return docId;")
+  && html.includes("throw new Error('missing photo data')")
+  && rules.includes("hasOnly(['curator_p0','uploadedAt','captureId'])"));
+check('ST-SEC-023: burst תקין — thumb/meta מוגדרים',
+  (() => { const i=html.indexOf('function takePhotoSilent()');
+    const b=html.slice(i,i+900);
+    return b.includes("document.getElementById('last-thumb')")
+      && b.includes('uploadPhoto(dataURL,getPhotoMetadata())'); })());
+check('ST-SEC-024: הסתרה דו-כיוונית וסינון בכל תצוגות ההקרנה',
+  html.includes('photo_unhidden')
+  && html.includes('filterProjPhotos(merged,S.ev.projectionScenarioFilter||[])')
+  && html.includes("orderBy('uploadedAt','desc').limit(1000)"));
+check('ST-SEC-025: מחיקות אמיתיות במנות, בלי destroy לא חתום מזויף',
+  html.includes('async function deleteDocsChunked(refs)')
+  && html.includes('async function deleteEventFully(code)')
+  && !html.includes('image/destroy')
+  && html.includes('הקבצים בענן שלך יישארו'));
+check('ST-SEC-026: טלפון/אימייל בעלים לא במסמך האירוע הציבורי',
+  html.includes('delete payload.ownerEmail')
+  && html.includes('payload.owner1={name:payload.owner1.name'));
+check('ST-SEC-027: יצירת אירוע ממתינה לאישור שרת ובודקת התנגשות קוד',
+  html.includes('await fbSaveEvent(S.ev)')
+  && html.includes('האירוע לא נשמר בשרת'));
+check('ST-SEC-028: Curator לא שולף את כל התמונות מ-Firestore',
+  (() => { const i=html.indexOf('function curatorP0ComputeTemporal');
+    const b=html.slice(i,html.indexOf('function curatorP0Store(',i));
+    return b.includes('window.eventPhotos') && !b.includes('.collection('); })());
+
+// ── אמינות אירוע חי (לילה חלק 2) ─────────────────────────────
+console.log('\n[אמינות]');
+check('ST-REL-001: captureId ייחודי מהצילום עד המסמך והענן',
+  html.includes('function makeCaptureId()')
+  && html.includes('captureId: makeCaptureId()')
+  && html.includes('ts:captureId,captureId')
+  && html.includes('deterministicCloudPublicId(opts.eventCode,opts.captureId)')
+  && rules.includes("'captureId']"));
+check('ST-REL-002: public_id דטרמיניסטי עם נפילת preset',
+  html.includes("formData.append('overwrite','false')")
+  && html.includes('already exists')
+  && html.includes('attempt(false)'));
+check('ST-REL-003: תור — backoff, ניסיון מתוזמן, וידאו בתור',
+  html.includes('function scheduleQueueRetry(item)')
+  && html.includes('700*Math.pow(2,attempt)')
+  && html.includes("item.type==='video'")
+  && html.includes('const MAX_VIDEO_SECONDS=60')
+  && html.includes('const MAX_VIDEO_UPLOAD_BYTES=50*1024*1024'));
+check('ST-REL-004: מיזוג גלריה מעדכן id/uploaderUid/hidden מהשרת',
+  html.includes('function mergeFbPhotosIntoLocal(local, fbPhotos)')
+  && html.includes('existing.hiddenFromProjection=!!p.hiddenFromProjection')
+  && html.includes('existing.uploaderUid=p.uploaderUid'));
+check('ST-REL-005: הסתרה/מחיקה רק בעלים מאומת/מנהל אירוע',
+  html.includes('function isEventOwner()')
+  && html.includes('const canHide=isManagerSession()||isEventOwner();')
+  && html.includes('const canDelete=isEventOwner();'));
+check('ST-REL-006: מחיקה מדויקת לפי id ובעמודים של 400',
+  html.includes('async function deleteAllDocsInCollection(colRef)')
+  && html.includes('colRef.limit(400).get()')
+  && html.includes('חסר מזהה תמונה')
+  && !html.includes('data.url===url||data.cloudUrl===url'));
+check('ST-REL-007: הזמנת מנהל בלי סוד ב-audit, טעינה מחזירה Promise',
+  html.includes('async function claimManagerInvite(inviteCode, eventCode)')
+  && !html.includes('details:{inviteCode')
+  && html.includes('return claimManagerInvite(inviteCode,eventCode)'));
+check('ST-REL-008: Curator כותב למסמך מדויק בלי שאילתת חיפוש',
+  (() => { const i=html.indexOf('function curatorP0Store(');
+    const b=html.slice(i,html.indexOf('function curatorP0StoreFailure',i));
+    return b.includes('doc(photoId)') && !b.includes('.where('); })());
+check('ST-REL-009: אינדקס שאילתת אורח קיים',
+  (() => { try {
+    const idx=JSON.parse(require('fs').readFileSync('firestore.indexes.json','utf8'));
+    const f=idx.indexes[0].fields;
+    return f[0].fieldPath==='uploaderUid' && f[1].fieldPath==='uploadedAt' && f[1].order==='DESCENDING';
+  } catch(e){ return false; } })());
+
+
+// ── סינון איכות להקרנה (החלטת עוזי 2026-12-23) ──────────────
+console.log('\n[סינון איכות להקרנה]');
+check('ST-QUAL-001: סף איכות שמרני מתועד, בלי ציון עובר',
+  html.includes('const PROJ_QUALITY_MIN_TECHNICAL=40')
+  && html.includes('const PROJ_QUALITY_MIN_SHARPNESS=10')
+  && html.includes('const PROJ_QUALITY_MIN_EXPOSURE=10')
+  && html.includes('if(q===null) return true'));
+check('ST-QUAL-002: סינון רק להקרנה, הסתרה ידנית גוברת',
+  html.includes('function filterProjPhotos(photos)')
+  && html.includes('if(!p||p.hiddenFromProjection===true) return false')
+  && html.includes('if(!projQualityPasses(p)) return false'));
+check('ST-QUAL-003: סבב מעדיף איכות בלי להרעיב, ספוטלייט לאיכותית',
+  html.includes('function buildProjRotation(photos)')
+  && html.includes('return sorted.concat(topHalf)')
+  && html.includes('var photo=buildProjRotation(projAllPhotos)[0]'));
+check('ST-QUAL-004: רכיבי חדות/חשיפה נשמרים עם הציון',
+  html.includes('sharpness:(typeof sharpScore')
+  && html.includes('exposure:(typeof expScore'));
+
+// ── תיקון מקיף 2026-12-23 ───────────────────────────────────
+console.log('\n[תיקון מקיף 2026-12-23]');
+check('ST-FIX-001: טביעת אצבע — מנעול מכשיר WebAuthn בלי שמירת סיסמה',
+  html.includes('function enrollBiometricLock()')
+  && html.includes('function unlockWithBiometric(opts)')
+  && html.includes('userVerification:\'required\'')
+  && html.includes('mp_biometric_lock_v1')
+  && !html.includes('localStorage.setItem(\'mp_biometric_lock_v1\',JSON.stringify({password'));
+check('ST-FIX-002: בית — חיפוש, תפקיד בכל כרטיס, בלי שמירה כפעולת רינדור',
+  html.includes('id="home-event-search"') || html.includes('home-event-search')
+  && html.includes('בעל האירוע') && html.includes('מנהל אירוע'));
+check('ST-FIX-003: יציאה מנקה מטמון חשבון ושומרת תור העלאה',
+  html.includes('function clearLocalAccountCache()')
+  && html.includes('function doSignOut()'));
+check('ST-FIX-004: דשבורד נפרד — נתוני שרת, סיסמה נכונה, בלי הכנסה מומצאת',
+  adminHtml.includes('async function _admLoadData(')
+  && adminHtml.includes('id="adm-oldpass"') && adminHtml.includes('id="adm-newpass2"')
+  && adminHtml.includes('הכנסה מתועדת')
+  && !adminHtml.includes('299 + camPrice')
+  && !/admin|דשבורד/i.test(html));
+check('ST-FIX-005: אלבום/קליפ/עננים/אחסון — בהמתנה בכנות, בלי הצלחת הורדה מזויפת',
+  html.includes('אלבום AI וקובץ PDF בהמתנה')
+  && html.includes('קליפ AI וקובץ MP4 בהמתנה')
+  && html.includes('הספקים למטה נשמרים לפיתוח עתידי')
+  && !html.includes("toast('✓ PDF הורד!')")
+  && !html.includes("toast('✓ קליפ הורד!')"));
+check('ST-FIX-006: צ׳אט אירוע אמיתי ב-Firestore עם מחיקת מנהל/בעלים',
+  html.includes("collection('messages')")
+  && html.includes('function subscribeChat()')
+  && html.includes('function deleteChatMessage(')
+  && rules.includes('match /messages/{messageId}'));
+check('ST-FIX-007: סינון לפי מצלם ושעות דינמיות',
+  html.includes('כל המצלמים') && html.includes('people.set(key'));
+check('ST-FIX-008: מדיית פתיחה עולה לענן בעלים ומוצגת לאורח',
+  html.includes('function uploadWelcomeMedia(')
+  && html.includes('welcomeMediaUrl')
+  && html.includes('wlc-media'));
+check('ST-FIX-009: rules — אדמין מושבת, collectionGroup מנהל, חלון העלאה',
+  rules.includes("get('active', true) == true")
+  && rules.includes('match /{path=**}/managers/{uid}')
+  && rules.includes('function uploadWindowOpen(eventCode)')
+  && rules.includes('res[.]cloudinary[.]com'));
+check('ST-FIX-010: מנהלים — רשימה, ביטול הרשאה, ביטול הזמנה, audit',
+  html.includes('function renderManagerPanel()')
+  && html.includes('function revokeEventManager(')
+  && html.includes('function cancelManagerInvite('));
+check('ST-FIX-011: תור לא נחסם בפריט אחד ויש ניהול תור',
+  html.includes('uploadQueue.shift();uploadQueue.push(item)')
+  && html.includes('function showUploadQueue()'));
+check('ST-FIX-012: ZIP רק בעלים, שמות ייחודיים, כשלונות נספרים',
+  html.includes('if(!canOwnEvent()){showPermissionMessage(\'download\')')
+  && html.includes('usedNames') && html.includes('failed++'));
+check('ST-FIX-013: הקרנה נעצרת באמת וניתנת להפעלה מחדש',
+  html.includes('setProjPhotos([])')
+  && html.includes('הפעל הקרנה מחדש'));
+check('ST-FIX-014: PWA — מעטפת אופליין עם רשת קודם',
+  (()=>{try{const sw=require('fs').readFileSync('sw.js','utf8');
+    return sw.includes('momenpix-shell') && sw.includes("cache:'no-store'") && sw.includes('caches.match');
+  }catch(e){return false;}})());
+check('ST-FIX-015: QR לא מזויף כשספרייה חסרה',
+  html.includes('ה-QR לא נטען — הכנס קוד')
+  && !html.includes("ctx.fillText('ST'"));
+
+
+// ── דשבורד נפרד: טביעת אצבע, סטטיסטיקות/תשלומים, יעדי לחיצים ──
+console.log('\n[דשבורד נפרד]');
+check('ST-DASH-001: טביעת אצבע בדשבורד רק למנהל מאומת, נעילה חוסמת נתונים',
+  adminHtml.includes("if(!isAdminSession()){toast('⚠ טביעת אצבע בדשבורד")
+  && adminHtml.includes('&&!isDeviceLocked())')
+  && adminHtml.includes('function lockDeviceNow()'));
+check('ST-DASH-002: רישומים/סטטיסטיקות/תשלומים מהשרת, לא נמדד מסומן',
+  adminHtml.includes('function _admStats()')
+  && adminHtml.includes('רישומים ב־30 יום')
+  && adminHtml.includes('רישום תשלום לכל אירוע')
+  && adminHtml.includes('לא נמדד'));
+check('ST-DASH-003: קישורים אישיים ליעדים מדויקים',
+  adminHtml.includes('https://console.firebase.google.com/project/snaptogether-e3fbf/overview')
+  && adminHtml.includes('https://github.com/usellouk-bot/snaptogether2')
+  && adminHtml.includes("new URL('index.html',window.location.href).href"));
+check('ST-DASH-004: כפתור חזרה לא מת ברשימה',
+  adminHtml.includes('id="adm-back-btn"') && adminHtml.includes('function _admSyncBackBtn()'));
+check('ST-DASH-005: סימולציית דשבורד ייעודית קיימת',
+  fs.existsSync(path.join(__dirname, 'simulation', 'core', 'dashboard.core.spec.js')));
 
 
 const total = passed + failed;
