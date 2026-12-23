@@ -108,8 +108,8 @@ service cloud.firestore {
       return isOwner(eventCode) || isActiveManager(eventCode) || isAdmin()
         || !(eventData(eventCode).get('startMs', null) is number)
         || !(eventData(eventCode).get('endMs', null) is number)
-        || (request.time >= timestamp.value(int(eventData(eventCode).startMs) - 7200000)
-            && request.time <= timestamp.value(int(eventData(eventCode).endMs) + 604800000));
+        || (request.time.toMillis() >= eventData(eventCode).startMs - 7200000
+            && request.time.toMillis() <= eventData(eventCode).endMs + 604800000);
     }
     function managerTimeWithinBuffer() {
       return !(resource.data.get('originalStartMs', null) is number)
@@ -132,8 +132,9 @@ service cloud.firestore {
 
     // רשימת האירועים שאני מנהל בהם במסך הבית: רק רשומות המנהל של עצמי.
     match /{path=**}/managers/{uid} {
+      // שאילתת collectionGroup מסננת לפי שדה uid, לא לפי מזהה המסמך,
+      // ולכן ההוכחה חייבת להיות על השדה עצמו (אחרת Firestore דוחה את הרשימה).
       allow list: if isNonAnonymous()
-                  && request.auth.uid == uid
                   && resource.data.uid == request.auth.uid
                   && resource.data.active == true;
     }
