@@ -107,7 +107,7 @@ beforeEach(async () => {
 
 // ── helpers ───────────────────────────────────────────────────
 const anon    = () => testEnv.authenticatedContext(ANON_UID,     { firebase: { sign_in_provider: 'anonymous' } });
-const owner   = () => testEnv.authenticatedContext(OWNER_UID,    { firebase: { sign_in_provider: 'password'  } });
+const owner   = () => testEnv.authenticatedContext(OWNER_UID,    { email: 'owner@test.com', firebase: { sign_in_provider: 'password'  } });
 const other   = () => testEnv.authenticatedContext(OTHER_UID,    { firebase: { sign_in_provider: 'password'  } });
 const guest   = () => testEnv.authenticatedContext(GUEST_UID,    { firebase: { sign_in_provider: 'anonymous' } });
 const manager = () => testEnv.authenticatedContext(MANAGER_UID,  { firebase: { sign_in_provider: 'password'  } });
@@ -173,7 +173,7 @@ describe('RU-MGR-001 — Owner creates Manager invite', () => {
     () => assertSucceeds(invite(owner(),'MGR-NEW').set({
       code:'MGR-NEW', eventCode:'STTEST1', createdBy:OWNER_UID,
       claimed:false, claimedBy:null, claimedAt:null,
-      expiresAt:new Date(Date.now()+86400000).toISOString()
+      expiresAt:new Date(Date.now()+86400000)
     })));
 });
 
@@ -182,13 +182,13 @@ describe('RU-MGR-002 — Guest cannot create Manager invite', () => {
     () => assertFails(invite(guest(),'inv-hack').set({
       code:'MGR-HACK', eventCode:'STTEST1', createdBy:GUEST_UID,
       claimed:false, claimedBy:null, claimedAt:null,
-      expiresAt:new Date(Date.now()+86400000).toISOString()
+      expiresAt:new Date(Date.now()+86400000)
     })));
   test('❌ non-owner authenticated cannot create invite',
     () => assertFails(invite(other(),'inv-hack2').set({
       code:'MGR-HACK2', eventCode:'STTEST1', createdBy:OTHER_UID,
       claimed:false, claimedBy:null, claimedAt:null,
-      expiresAt:new Date(Date.now()+86400000).toISOString()
+      expiresAt:new Date(Date.now()+86400000)
     })));
 });
 
