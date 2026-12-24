@@ -593,19 +593,16 @@ console.log('\n[P1-IC] ImageCapture Quality Improvement');
 check('P1-IC-01: _imageCaptureInstance מוגדר כ-null ב-global scope',
   () => html.includes('let _imageCaptureInstance=null;'));
 
-check('P1-IC-02: IC_MAX_SIDE מוגדר כ-2560',
-  () => html.includes('const IC_MAX_SIDE=2560;'));
+check('P1-IC-02: אין תקרת 2560 כברירת מחדל — מקסימום הוא מקור החיישן',
+  () => !html.includes('IC_MAX_SIDE') && html.includes('{maxSide:0,jpeg:0.97'));
 
-check('P1-IC-03: takePhotoNow מכיל typeof ImageCapture check (iOS safety)',
-  () => {
-    const idx = html.indexOf('function takePhotoNow()');
-    return html.slice(idx, idx + 2000).includes('typeof ImageCapture');
-  });
+check('P1-IC-03: ImageCapture נבדק לפני יצירה (iOS safety)',
+  () => html.includes("typeof ImageCapture!=='undefined'"));
 
 check('P1-IC-04: takePhotoNow מכיל _captureFromCanvas fallback',
   () => {
-    const idx = html.indexOf('function takePhotoNow()');
-    return html.slice(idx, idx + 2000).includes('_captureFromCanvas');
+    const idx = html.indexOf('async function takePhotoNow()');
+    return html.slice(idx, idx + 4500).includes('_captureFromCanvas');
   });
 
 check('P1-IC-05: _captureFromCanvas function מוגדרת',
@@ -617,18 +614,19 @@ check('P1-IC-06: _finishCapture function מוגדרת',
 check('P1-IC-07: _scaleForCanvas function מוגדרת',
   () => html.includes('function _scaleForCanvas('));
 
-check('P1-IC-08: _scaleForCanvas מכיל IC_MAX_SIDE',
+check('P1-IC-08: _scaleForCanvas מקבל maxSide — 0 פירושו בלי הקטנה',
   () => {
     const idx = html.indexOf('function _scaleForCanvas(');
-    return html.slice(idx, idx + 300).includes('IC_MAX_SIDE');
+    const block = html.slice(idx, idx + 300);
+    return block.includes('maxSide') && block.includes('if(!maxSide)');
   });
 
-check('P1-IC-09: takePhotoSilent אינה מכילה ImageCapture (burst לא נגע)',
+check('P1-IC-09: רצף באותו מסלול איכות כמו צילום רגיל',
   () => {
     const idx = html.indexOf('function takePhotoSilent()');
     const nextFn = html.indexOf('\nfunction ', idx + 10);
     const block = html.slice(idx, nextFn > idx ? nextFn : idx + 600);
-    return !block.includes('ImageCapture') && !block.includes('_imageCaptureInstance');
+    return block.includes('takePhotoNow()') && !block.includes('toDataURL');
   });
 
 check('P1-IC-10: _imageCaptureInstance=null קיים באזור stopCam (cleanup)',
@@ -653,18 +651,42 @@ check('P1-IC-13: _finishCapture קורא uploadPhoto(dataURL,meta)',
     return html.slice(idx, idx + 300).includes('uploadPhoto(dataURL,meta)');
   });
 
-check('P1-IC-14: כל Blob עובר canvas — _finishCapture לא מקבל Blob ישיר',
+check('P1-IC-14: מקור חיישן עובר המרה בלבד — בלי canvas/דחיסה חוזרת במקסימום',
   () => {
-    // _finishCapture must only be called with dataURL (result of toDataURL)
-    // Verify: in takePhotoNow ImageCapture path, toDataURL is called before _finishCapture
-    const idx = html.indexOf('function takePhotoNow()');
-    const block = html.slice(idx, idx + 2000);
-    const icIdx = block.indexOf('_imageCaptureInstance.takePhoto()');
-    const finIdx = block.indexOf('_finishCapture(dataURL');
-    const tdIdx = block.indexOf('toDataURL(');
-    // toDataURL must appear before _finishCapture in the ImageCapture block
-    return icIdx > -1 && tdIdx > -1 && finIdx > -1 && tdIdx < finIdx;
+    const idx = html.indexOf('async function takePhotoNow()');
+    const block = html.slice(idx, idx + 4500);
+    return block.includes('_blobToDataURL(blob)')
+      && block.includes('settings.fillLightMode')
+      && !block.includes('burnWatermark')
+      && !block.includes('applyNightSafe');
   });
+
+// ── איכות מצלמה: תוויות אמת וכל לחיץ עושה את שלו ──
+console.log('\n[CAM-Q] Camera Quality Truth');
+check('CAM-Q01: אין תוויות MP מטעות', () => !html.includes("'5MP'") && !html.includes("'8MP'") && !html.includes("'48MP'") && html.includes("mbOptions:['חסכוני','מאוזן','מקסימום']"));
+check('CAM-Q02: ברירת מחדל מקסימום', () => html.includes('mbIdx:2'));
+check('CAM-Q03: אין נעילת חשיפה ידנית, יש 50Hz + רציפה',
+  () => !html.includes("exposureMode:'manual'") && html.includes('powerLineFrequency:50') && html.includes("exposureMode:'continuous'"));
+check('CAM-Q04: פלאש fillLightMode + פנס מתוזמן',
+  () => html.includes("settings.fillLightMode='flash'") && html.includes('torch:true'));
+check('CAM-Q05: זום רק עם יכולת מדווחת וסרגל אמיתי',
+  () => html.includes('_zoomCaps') && html.includes('id="zoom-range"') && html.includes('זום לא נתמך'));
+check('CAM-Q06: חושך = חשיפה מהמכשיר, לא עיבוד פיקסלים',
+  () => html.includes('exposureCompensation') && !html.includes('applyNightSafe'));
+check('CAM-Q07: וידאו קצב לפי רזולוציה בפועל + שמע 128k',
+  () => html.includes('videoBitrateFor') && html.includes('audioBitsPerSecond:128000') && html.includes('applyVideoResolution'));
+check('CAM-Q08: תג הקלטה לא מבטיח 3:00', () => !html.includes('/ 3:00') && html.includes('cam-recmax'));
+check('CAM-Q09: פנורמה לא מצלמת תמונה רגילה',
+  () => html.includes('פנורמה לא זמינה') && !html.includes("S.camMode==='panorama') takePhoto"));
+check('CAM-Q10: מעבר מצב עוצר הקלטה', () => html.includes("if(S.recTimer&&m!=='video')stopRec()"));
+check('CAM-Q11: שחרור רצף לא מוסיף צילום', () => html.includes('_burstSuppressClick'));
+check('CAM-Q12: אחסון לפי בייטים אמיתיים, לא 500MB מומצא',
+  () => html.includes('_sessionBytes') && !html.includes('MB/500MB'));
+check('CAM-Q13: סימן מים לא נצרב למקור',
+  () => (html.match(/burnWatermark\(/g) || []).length === 1);
+check('CAM-Q14: קובץ מעל מגבלה מוקטן בהדרגה עם הודעה',
+  () => html.includes('_fitBlobToUploadLimit') && html.includes('גדולה ממגבלת ההעלאה'));
+check('CAM-Q15: פוקוס חוזר לרציף', () => html.includes('_focusReturnTimer') && html.includes('pointsOfInterest'));
 
 console.log('\n[UX-001] Gallery Lightbox Experience');
 
@@ -995,11 +1017,15 @@ check('ST-SEC-022: רישום תמונה קבוע בלי כפילות, כשל ל
   && html.includes("if(data.url===photo.url||data.cloudUrl===photo.url) return docId;")
   && html.includes("throw new Error('missing photo data')")
   && rules.includes("hasOnly(['curator_p0','uploadedAt','captureId'])"));
-check('ST-SEC-023: burst תקין — thumb/meta מוגדרים',
+check('ST-SEC-023: burst באותו מסלול איכות — thumb/meta דרך takePhotoNow',
   (() => { const i=html.indexOf('function takePhotoSilent()');
-    const b=html.slice(i,i+900);
-    return b.includes("document.getElementById('last-thumb')")
-      && b.includes('uploadPhoto(dataURL,getPhotoMetadata())'); })());
+    const b=html.slice(i,i+500);
+    const j=html.indexOf('function _finishCapture(');
+    const f=html.slice(j,j+700);
+    return b.includes('takePhotoNow()')
+      && f.includes("document.getElementById('last-thumb')")
+      && f.includes('uploadPhoto(dataURL,meta)'); })());
+
 check('ST-SEC-024: הסתרה דו-כיוונית וסינון בכל תצוגות ההקרנה',
   html.includes('photo_unhidden')
   && html.includes('filterProjPhotos(merged,S.ev.projectionScenarioFilter||[])')

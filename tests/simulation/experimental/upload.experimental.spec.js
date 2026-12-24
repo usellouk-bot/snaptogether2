@@ -50,7 +50,12 @@ async function takeFakePhoto(page) {
         const origPUQ = window.processUploadQueue;
         window.processUploadQueue = () => {}; // no-op — let Cloudinary mock handle it
 
-        window.takePhotoNow();
+        // פריים וידאו אמיתי מקנבס — מצלמה לא מוכנה לא מייצרת תמונת דמה
+        const c=document.createElement('canvas');c.width=640;c.height=480;
+        c.getContext('2d').fillRect(0,0,640,480);
+        const vid=document.getElementById('cam-vid');
+        vid.srcObject=c.captureStream(1);
+        vid.play().then(()=>window.takePhotoNow()).catch(()=>window.takePhotoNow());
 
         setTimeout(() => {
           window.canCaptureNow = origCCN;

@@ -1516,7 +1516,7 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
       <div id="timer-number" style="font-family:'Bebas Neue',sans-serif;font-size:120px;color:var(--neon);text-shadow:0 0 40px var(--neon);line-height:1;"></div>
     </div>
 
-    <div class="rec-badge" id="cam-rec"><div class="rec-dot"></div><span id="cam-rectm">00:00</span> / 3:00</div>
+    <div class="rec-badge" id="cam-rec"><div class="rec-dot"></div><span id="cam-rectm">00:00</span> <span id="cam-recmax">/ 0:35</span></div>
 
     <!-- Group chat overlay -->
     <div class="cam-chat" id="cam-chat">
@@ -1528,17 +1528,24 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
       </div>
     </div>
 
+    <div class="zoom-bar" id="zoom-bar" style="display:none;">
+      <span style="color:white;font-size:12px;">−</span>
+      <input type="range" id="zoom-range" min="1" max="1" step="0.1" value="1" oninput="applyZoom(this.value)">
+      <span style="color:white;font-size:12px;">+</span>
+      <span class="zoom-lbl" id="zoom-val">1.0×</span>
+    </div>
     <div id="flash" style="position:absolute;inset:0;background:white;opacity:0;pointer-events:none;z-index:20;transition:opacity 0.08s;"></div>
   </div>
 
   <!-- SETTINGS CHIPS -->
   <div class="cam-settings">
-    <div class="cam-setting-chip active" id="mb-chip" onclick="cycleMB()">📷 <span id="mb-val">8MP</span></div>
+    <div class="cam-setting-chip active" id="mb-chip" onclick="cycleMB()">📷 <span id="mb-val">מקסימום</span></div>
     <div class="cam-setting-chip" id="vid-res-chip" onclick="cycleVidRes()">🎬 <span id="vid-res-val">1080p</span></div>
     <div class="cam-setting-chip" id="flash-chip" onclick="toggleFlash()">⚡ פלאש: <span id="flash-val">כבוי</span></div>
     <div class="cam-setting-chip" id="grid-chip" onclick="toggleGrid()">⊞ רשת</div>
     <div class="cam-setting-chip" id="timer-chip" onclick="cycleTimer()">⏱ <span id="timer-val">כבוי</span></div>
-    <div class="cam-setting-chip" id="night-chip" onclick="toggleNightMode()">🌙 לילה</div>
+    <div class="cam-setting-chip" id="night-chip" onclick="toggleNightMode()">🌙 חושך</div>
+    <div class="cam-setting-chip" id="zoom-chip" onclick="toggleZoomBar()">🔍 זום</div>
     <div class="cam-setting-chip" onclick="toggleChat()">💬 צ'אט</div>
     <div class="cam-setting-chip" id="sig-chip" onclick="toggleSignal()">🟢 קליטה</div>
     <div class="cam-setting-chip" onclick="flipCamera()">🔄 היפוך</div>
@@ -1550,13 +1557,13 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
     <div style="flex:1;margin:0 10px;height:4px;background:rgba(255,255,255,0.1);border-radius:2px;overflow:hidden;">
       <div id="cam-prog" style="height:100%;background:var(--neon);width:0%;transition:width 0.3s;border-radius:2px;"></div>
     </div>
-    <div style="font-size:10px;color:rgba(255,255,255,0.7);"><span id="cam-mb">0</span>MB/500MB</div>
+    <div style="font-size:10px;color:rgba(255,255,255,0.7);"><span id="cam-mb">0</span>MB שצולמו</div>
   </div>
 
   <!-- MODE TABS -->
   <!-- FIX: Panorama mode records video correctly; panorama is separate from photo/video -->
   <div class="cam-mode-tabs">
-    <div class="cam-mode-tab" id="md-panorama" onclick="setCamMode('panorama')">פנורמי · בהמתנה</div>
+    <div class="cam-mode-tab" id="md-panorama" onclick="setCamMode('panorama')">פנורמי · לא זמין</div>
     <div class="cam-mode-tab active" id="md-photo" onclick="setCamMode('photo')">תמונה</div>
     <div class="cam-mode-tab" id="md-video" onclick="setCamMode('video')">וידאו</div>
   </div>
@@ -1813,9 +1820,9 @@ const S = {
   dlSel:null, dlWhat:'הכל',
   scList:JSON.parse(localStorage.getItem('st_scenarios')||'[]'), editingScIdx:-1,
   chatLog:[],
-  mbOptions:['5MP','8MP','12MP','48MP'], mbIdx:1,
+  mbOptions:['חסכוני','מאוזן','מקסימום'], mbIdx:2,
   vidResOptions:['720p','1080p','4K'], vidResIdx:1,
-  // mbIdx → JPEG quality map: 5MP=0.75, 8MP=0.85, 12MP=0.92, 48MP=0.97
+  // איכות סטילס אמיתית: חסכוני עד 1920, מאוזן עד 2560, מקסימום = מקור החיישן בלי הקטנה/דחיסה חוזרת
   // vidResIdx → resolution map: 720p, 1080p, 4K
   currentZoom:1, zoomBarVisible:false,
   guestName: localStorage.getItem('mp_guest_name')||'',
@@ -3176,7 +3183,25 @@ const MAX_IMAGE_UPLOAD_BYTES=15*1024*1024;
 // ב-8–20Mbps יצרו קובץ של מאות MB שנכשל בשקט מול מגבלת הענן.
 const MAX_VIDEO_UPLOAD_BYTES=50*1024*1024;
 const MAX_VIDEO_SECONDS=60;
-function maxVideoSeconds(){return (S.vidResIdx||1)>=2?30:MAX_VIDEO_SECONDS;}
+// קצב וידאו לפי רזולוציה בפועל — איכות לפני משך; המשך נגזר ממגבלת ההעלאה
+function videoBitrateFor(w,h){
+  const px=(w||0)*(h||0);
+  if(px>=3840*2160*0.9)return 20000000;
+  if(px>=2560*1440*0.9)return 14000000;
+  if(px>=1920*1080*0.9)return 10000000;
+  if(px>=1280*720*0.9)return 6000000;
+  return 4000000;
+}
+function videoSecondsForBitrate(bps){
+  // משאירים מרווח מתחת למגבלת 50MB, כולל שמע
+  return Math.max(5,Math.min(MAX_VIDEO_SECONDS,Math.floor((44*1024*1024*8)/(bps+128000))));
+}
+function maxVideoSeconds(){
+  if(typeof _actualVideo!=='undefined'&&_actualVideo&&_actualVideo.seconds)return _actualVideo.seconds;
+  const est=[[1280,720],[1920,1080],[3840,2160]][S.vidResIdx??1];
+  return videoSecondsForBitrate(videoBitrateFor(est[0],est[1]));
+}
+function fmtRecMax(sec){return '/ '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');}
 
 // העלאה לענן עם public_id דטרמיניסטי לפי captureId ו-overwrite=false:
 // ניסיון חוזר אחרי תשובה שאבדה פוגש "already exists" ומחזיר את אותו URL
@@ -5452,10 +5477,24 @@ let camFacingMode='environment';
 let flashOn=false;
 let torchTrack=null; // FIX: Real torch support
 // ── ImageCapture — Android Chrome only ──────────────────────────────────────
-// Cap at 2560px: conservative until Cloudinary upload preset size limit confirmed.
-// To raise to 3840px: verify preset allows >5MB, then change IC_MAX_SIDE only.
+// איכות סטילס: מקסימום = קובץ החיישן כמו שהוא, בלי הקטנה ובלי דחיסה חוזרת.
+// הקטנה קורית רק אם האורח בחר חסכוני/מאוזן, או אם הקובץ חורג ממגבלת ההעלאה.
 let _imageCaptureInstance=null;
-const IC_MAX_SIDE=2560;
+let _photoCaps=null;      // יכולות סטילס מהמכשיר: רזולוציה מרבית + פלאש
+let _trackCaps=null;      // יכולות מסלול הווידאו: זום/פנס/חשיפה
+let _zoomCaps=null;
+let _actualVideo=null;    // רזולוציה/קצב/משך וידאו בפועל, לא לפי תווית
+let _sessionBytes=0;      // בייטים אמיתיים שצולמו במפגש
+let _captureInFlight=false;
+let _burstSuppressClick=false;
+let _recStarting=false;
+let _focusReturnTimer=null;
+const PHOTO_QUALITY=[
+  {maxSide:1920,jpeg:0.85,label:'חסכוני — עד 1920 פיקסלים בצד הארוך'},
+  {maxSide:2560,jpeg:0.92,label:'מאוזן — עד 2560 פיקסלים בצד הארוך'},
+  {maxSide:0,jpeg:0.97,label:'מקסימום — מקור המכשיר, בלי הקטנה'}
+];
+function photoQuality(){return PHOTO_QUALITY[S.mbIdx??2]||PHOTO_QUALITY[2];}
 let previewCountdownInt=null;
 let capturedDataURLs=[]; // local capture buffer
 // ── Memory Signal tracking (M-01) ───────────────────────────────────────────
@@ -5531,7 +5570,7 @@ function canCaptureNow(){
 
 function saveCameraSettings(){
   try{localStorage.setItem('mp_camera_settings',JSON.stringify({
-    mbIdx:S.mbIdx,vidResIdx:S.vidResIdx,nightMode:!!S.nightMode,
+    qv:2,mbIdx:S.mbIdx,vidResIdx:S.vidResIdx,nightMode:!!S.nightMode,
     grid:document.getElementById('grid-overlay')&&document.getElementById('grid-overlay').style.display==='block',
     timerIdx:(typeof timerIdx!=='undefined'?timerIdx:0)
   }));}catch(e){}
@@ -5539,13 +5578,15 @@ function saveCameraSettings(){
 function restoreCameraSettings(){
   try{
     const saved=JSON.parse(localStorage.getItem('mp_camera_settings')||'{}');
-    if(typeof saved.mbIdx==='number')S.mbIdx=Math.min(Math.max(saved.mbIdx,0),S.mbOptions.length-1);
+    // הגדרות ישנות היו תוויות MP מטעות — עוברים למקסימום, לא מורידים איכות בשקט
+    if(saved.qv===2&&typeof saved.mbIdx==='number')S.mbIdx=Math.min(Math.max(saved.mbIdx,0),S.mbOptions.length-1);
+    else S.mbIdx=2;
     if(typeof saved.vidResIdx==='number')S.vidResIdx=Math.min(Math.max(saved.vidResIdx,0),S.vidResOptions.length-1);
     S.nightMode=!!saved.nightMode;
     const mb=document.getElementById('mb-val');if(mb)mb.textContent=S.mbOptions[S.mbIdx];
     const vr=document.getElementById('vid-res-val');if(vr)vr.textContent=S.vidResOptions[S.vidResIdx];
     const night=document.getElementById('night-chip');
-    if(night){night.classList.toggle('active',S.nightMode);night.textContent=S.nightMode?'🌙 לילה פעיל':'🌙 לילה';}
+    if(night){night.classList.toggle('active',S.nightMode);night.textContent=S.nightMode?'🌙 חושך פעיל':'🌙 חושך';}
     const grid=document.getElementById('grid-overlay');
     if(grid)grid.style.display=saved.grid?'block':'none';
     const gridChip=document.getElementById('grid-chip');if(gridChip)gridChip.classList.toggle('active',!!saved.grid);
@@ -5562,6 +5603,7 @@ async function startCam(){
   _sessionStart=new Date();
   _lastPhotoAt=null;
   _sessionPhotoCount=0;
+  _sessionBytes=0;
   _storWarnedPct=0; // S2: reset storage warning guard
   // FIX: Event name shown in camera bar
   document.getElementById('cam-nm').textContent=S.ev.name||'Momenpix';
@@ -5605,21 +5647,22 @@ async function openCameraStream(){
     const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent);
     let stream;
 
-    // רזולוציה לפי בחירת המשתמש — vidResIdx: 0=720p, 1=1080p, 2=4K
+    // סטילס קודם: מבקשים את הפריים הגדול ביותר שהמכשיר נותן.
+    // במצב וידאו מבקשים לפי בחירת המשתמש; המעבר בין מצבים מתאים מחדש.
     const resMap=[
       {w:1280, h:720},   // 720p
       {w:1920, h:1080},  // 1080p (ברירת מחדל)
       {w:3840, h:2160}   // 4K (אם נתמך)
     ];
-    const res=resMap[S.vidResIdx||1];
+    const res=S.camMode==='video'?resMap[S.vidResIdx??1]:{w:3840,h:2160};
 
-    // נסה constraints איכות גבוהה תחילה — audio:true לצילום וידאו עם קול
     const highQuality={
       video:{
         facingMode:{ideal:camFacingMode},
         width:{ideal:res.w},
         height:{ideal:res.h},
         frameRate:{ideal:30},
+        resizeMode:{ideal:'none'},
         focusMode:{ideal:'continuous'},
         exposureMode:{ideal:'continuous'},
         whiteBalanceMode:{ideal:'continuous'}
@@ -5627,9 +5670,9 @@ async function openCameraStream(){
       audio:true
     };
 
-    // iOS — constraints פשוטים יותר
+    // iOS — גם שם מבקשים מקסימום; ספארי ייתן את מה שהוא יכול
     const iosConstraints={
-      video:{facingMode:{ideal:camFacingMode},width:{ideal:1920},height:{ideal:1080}},
+      video:{facingMode:{ideal:camFacingMode},width:{ideal:res.w},height:{ideal:res.h},frameRate:{ideal:30}},
       audio:true
     };
 
@@ -5674,28 +5717,42 @@ async function openCameraStream(){
     try{await vid.play();}catch(pe){}
 
     document.getElementById('cam-ico').style.display='none';
-    torchTrack=null;
+    torchTrack=null;_trackCaps=null;_zoomCaps=null;_photoCaps=null;
 
     const vtrack=stream.getVideoTracks()[0];
     if(vtrack){
       await applyCameraFallbacks(vtrack);
       if(vtrack.getCapabilities){
         try{
-          const caps=vtrack.getCapabilities();
-          if(caps.torch){torchTrack=vtrack;}
-          document.getElementById('flash-chip').style.opacity=caps.torch?'1':'0.5';
-        }catch(ce){}
+          _trackCaps=vtrack.getCapabilities()||{};
+          if(_trackCaps.torch){torchTrack=vtrack;}
+          if(_trackCaps.zoom&&_trackCaps.zoom.max>_trackCaps.zoom.min)_zoomCaps=_trackCaps.zoom;
+        }catch(ce){_trackCaps={};}
+      }
+      if(S.nightMode){
+        const ok=await applyNightConstraints(true);
+        if(!ok){S.nightMode=false;const nc=document.getElementById('night-chip');
+          if(nc){nc.classList.remove('active');nc.textContent='🌙 חושך';}}
       }
     }
     // ImageCapture init — Android Chrome only. iOS/Safari: typeof ImageCapture === 'undefined'.
     _imageCaptureInstance=null;
     if(typeof ImageCapture!=='undefined'&&vtrack){
-      try{_imageCaptureInstance=new ImageCapture(vtrack);console.log('[MP] ImageCapture available');}
-      catch(ice){_imageCaptureInstance=null;}
+      try{
+        _imageCaptureInstance=new ImageCapture(vtrack);
+        if(_imageCaptureInstance.getPhotoCapabilities){
+          try{_photoCaps=await _imageCaptureInstance.getPhotoCapabilities();}catch(pce){_photoCaps=null;}
+        }
+        console.log('[MP] ImageCapture available');
+      }catch(ice){_imageCaptureInstance=null;}
     }
+    updateFlashChip();
+    updateZoomUI();
+    if(S.camMode==='video')await applyVideoResolution();else updateRecMaxBadge();
 
-    S.currentZoom=1;
-    applyZoom(1);
+    const _st=vtrack&&vtrack.getSettings?vtrack.getSettings():{};
+    S.currentZoom=(typeof _st.zoom==='number')?_st.zoom:(_zoomCaps?_zoomCaps.min:1);
+    updateZoomUI();
     document.getElementById('shutterEl').style.opacity='1';
     document.getElementById('shutterEl').style.pointerEvents='auto';
 
@@ -5703,11 +5760,12 @@ async function openCameraStream(){
     const vt=stream.getVideoTracks()[0];
     if(vt){
       const st=vt.getSettings();
-      const reqRes=(['720p','1080p','4K'])[S.vidResIdx||1];
+      const reqRes=(['720p','1080p','4K'])[S.vidResIdx??1];
       const actRes=st.width+'x'+st.height;
       const jpgQ=Math.round(getJpegQuality()*100)+'%';
-      const label=S.mbOptions[S.mbIdx||1];
-      console.log('[MomenPix Camera] Requested:',reqRes,'| Actual:',actRes,'| JPEG:',jpgQ,'('+label+')','| FPS:',st.frameRate);
+      const label=S.mbOptions[S.mbIdx??2];
+      const sensor=_photoCaps&&_photoCaps.imageWidth?(_photoCaps.imageWidth.max+'x'+(_photoCaps.imageHeight?_photoCaps.imageHeight.max:'?')):'stream-only';
+      console.log('[MomenPix Camera] Video requested:',reqRes,'| Stream actual:',actRes,'| Sensor max:',sensor,'| Quality:',label,'| FPS:',st.frameRate);
       // toast רק אם יש פער משמעותי (debug mode)
       if(window._mpDebug) toast('📷 '+actRes+' · '+jpgQ+' · '+reqRes);
     }
@@ -5757,74 +5815,123 @@ function updCamTmr(){
 }
 
 function setCamMode(m){
+  // פנורמה לא קיימת בדפדפן כאן — לא מצלמים תמונה רגילה בשם פנורמה
+  if(m==='panorama'){toast('⚠ פנורמה לא זמינה במצלמה הזו — נשארים במצב הנוכחי');return;}
+  if(S.recTimer&&m!=='video')stopRec(); // מעבר מצב עוצר הקלטה, לא ממשיך ברקע
   S.camMode=m;
   ['panorama','photo','video'].forEach(x=>document.getElementById('md-'+x)?.classList.toggle('active',x===m));
-  // FIX: Panorama mode — show guidance, NOT video
-  if(m==='panorama'){toast('⚠ פנורמה אמיתית בהמתנה — כרגע יצולם צילום רגיל');}
   document.getElementById('cam-mode-icon').textContent=m==='video'?'⏹':'🎥';
   document.getElementById('cam-mode-lbl').textContent=m==='video'?'עצור':'וידאו';
+  if(S.camStream){
+    if(m==='video')applyVideoResolution();
+    else applyPhotoResolution();
+  }
 }
 function toggleCamMode(){setCamMode(S.camMode==='video'?'photo':'video');}
 
 function camAct(){
-  if(S.camMode==='photo'||S.camMode==='panorama') takePhoto();
+  if(_burstSuppressClick){_burstSuppressClick=false;return;} // שחרור רצף לא מוסיף צילום
+  if(S.camMode==='photo') takePhoto();
   else toggleRec();
 }
 
-// ── FIX: Zoom applied to video CSS transform only — shutter stays put ──
+// סטילס: הפריים הגדול ביותר; וידאו: לפי בחירה. שתיהן בקשות ideal — המכשיר מחליט.
+async function applyPhotoResolution(){
+  const vt=S.camStream&&S.camStream.getVideoTracks()[0];if(!vt)return;
+  try{await vt.applyConstraints({width:{ideal:3840},height:{ideal:2160},frameRate:{ideal:30}});}catch(e){}
+  _actualVideo=null;updateRecMaxBadge();
+}
+function videoLabelFor(w,h){
+  if(w>=3840||h>=2160)return '4K';
+  if(w>=1920||h>=1080)return '1080p';
+  if(w>=1280||h>=720)return '720p';
+  return (w&&h)?(w+'×'+h):'וידאו';
+}
+function updateRecMaxBadge(){
+  const el=document.getElementById('cam-recmax');
+  if(el)el.textContent=fmtRecMax(maxVideoSeconds());
+}
+async function applyVideoResolution(){
+  const vt=S.camStream&&S.camStream.getVideoTracks()[0];if(!vt)return null;
+  const resMap=[{w:1280,h:720},{w:1920,h:1080},{w:3840,h:2160}];
+  const want=resMap[S.vidResIdx??1];
+  try{await vt.applyConstraints({width:{ideal:want.w},height:{ideal:want.h},frameRate:{ideal:30}});}catch(e){}
+  const st=vt.getSettings?vt.getSettings():{};
+  const w=st.width||want.w,h=st.height||want.h;
+  const bitrate=videoBitrateFor(w,h);
+  _actualVideo={w:w,h:h,bitrate:bitrate,seconds:videoSecondsForBitrate(bitrate),label:videoLabelFor(w,h)};
+  const chip=document.getElementById('vid-res-val');
+  if(chip)chip.textContent=_actualVideo.label;
+  updateRecMaxBadge();
+  const wantLabel=S.vidResOptions[S.vidResIdx??1];
+  if(_actualVideo.label!==wantLabel)toast('🎬 המכשיר נותן '+_actualVideo.label+' ('+w+'×'+h+'), לא '+wantLabel);
+  return _actualVideo;
+}
+
+// ── זום אמיתי בלבד: רק אם המכשיר מדווח יכולת וטווח ──
+function updateZoomUI(){
+  const chip=document.getElementById('zoom-chip');
+  const range=document.getElementById('zoom-range');
+  const val=document.getElementById('zoom-val');
+  if(chip)chip.style.opacity=_zoomCaps?'1':'0.5';
+  if(range&&_zoomCaps){
+    range.min=_zoomCaps.min;range.max=_zoomCaps.max;
+    range.step=_zoomCaps.step||0.1;range.value=S.currentZoom||_zoomCaps.min;
+  }
+  if(val)val.textContent=_zoomCaps?((S.currentZoom||1).toFixed(1)+'×'):'לא נתמך';
+}
 function toggleZoomBar(){
+  if(!_zoomCaps){toast('⚠ הזום לא נתמך במכשיר/דפדפן הזה');return;}
   S.zoomBarVisible=!S.zoomBarVisible;
   const zb=document.getElementById('zoom-bar');
   if(zb)zb.style.display=S.zoomBarVisible?'flex':'none';
-  document.getElementById('zoom-chip').classList.toggle('active',S.zoomBarVisible);
+  const chip=document.getElementById('zoom-chip');
+  if(chip)chip.classList.toggle('active',S.zoomBarVisible);
+  updateZoomUI();
 }
-
-function applyZoom(val){
-  S.currentZoom = parseFloat(val);
-
-  if(!S.camStream) return;
-  const vt = S.camStream.getVideoTracks()[0];
-  if(!vt) return;
-
-  // native zoom בלבד — לא נוגע ב-CSS
-  vt.applyConstraints({advanced:[{zoom: S.currentZoom}]}).catch(()=>{});
+async function applyZoom(val){
+  if(!_zoomCaps||!S.camStream){updateZoomUI();return null;}
+  const vt=S.camStream.getVideoTracks()[0];if(!vt)return null;
+  const target=Math.min(_zoomCaps.max,Math.max(_zoomCaps.min,parseFloat(val)||_zoomCaps.min));
+  try{
+    await vt.applyConstraints({advanced:[{zoom:target}]});
+    const st=vt.getSettings?vt.getSettings():{};
+    S.currentZoom=(typeof st.zoom==='number')?st.zoom:target; // מה שהמכשיר באמת עשה
+  }catch(e){
+    toast('⚠ הזום נכשל במכשיר הזה');
+  }
+  updateZoomUI();
+  return S.currentZoom;
 }
+function applyZoomCSS(zoom){ return applyZoom(zoom); }
 
-function applyZoomCSS(zoom){ applyZoom(zoom); }
-
-// ── NIGHT MODE TOGGLE ──
-function toggleNightMode(){
-  S.nightMode=!S.nightMode;
+// ── חושך: בהירות חשיפה אמיתית מהמכשיר, לא עיבוד פיקסלים מטעה ──
+async function applyNightConstraints(on){
+  const vt=S.camStream&&S.camStream.getVideoTracks()[0];
+  const caps=_trackCaps||(vt&&vt.getCapabilities?vt.getCapabilities():null);
+  const ec=caps&&caps.exposureCompensation;
+  if(!vt||!ec||typeof ec.max!=='number')return false;
+  const value=on?Math.min(ec.max,1.5):Math.max(ec.min||0,Math.min(0,ec.max));
+  if(on&&value<=0)return false;
+  try{await vt.applyConstraints({advanced:[{exposureCompensation:value}]});return true;}
+  catch(e){return false;}
+}
+async function toggleNightMode(){
+  const next=!S.nightMode;
+  if(next&&S.camStream){
+    const ok=await applyNightConstraints(true);
+    if(!ok){toast('⚠ המכשיר לא נותן שליטה בחשיפה — אין מצב חושך אמיתי כאן');return;}
+  }else if(!next&&S.camStream){
+    await applyNightConstraints(false);
+  }
+  S.nightMode=next;
   const chip=document.getElementById('night-chip');
   if(chip){
     chip.classList.toggle('active',S.nightMode);
-    chip.textContent=S.nightMode?'🌙 לילה פעיל':'🌙 לילה';
+    chip.textContent=S.nightMode?'🌙 חושך פעיל':'🌙 חושך';
   }
   saveCameraSettings();
-  toast(S.nightMode?'🌙 מצב לילה פעיל':'🌙 מצב לילה כבוי');
-}
-
-// ── NIGHT-SAFE IMAGE PROCESSING ──
-function applyNightSafe(ctx, width, height){
-  if(!S.nightMode) return; // רק אם מצב לילה פעיל
-  try{
-    const imageData=ctx.getImageData(0,0,width,height);
-    const data=imageData.data;
-    for(let i=0;i<data.length;i+=4){
-      const r=data[i],g=data[i+1],b=data[i+2];
-      const brightness=(r*0.299+g*0.587+b*0.114);
-      if(brightness>230){
-        // הפחת highlights בעדינות — רק אזורים בהירים מאוד
-        const excess=(brightness-230)/25; // 0-1
-        const factor=1-(excess*0.15); // הפחתה מקסימלית 15%
-        data[i]=Math.min(255,Math.round(r*factor));
-        data[i+1]=Math.min(255,Math.round(g*factor));
-        data[i+2]=Math.min(255,Math.round(b*factor));
-      }
-      // שאר הפיקסלים — ללא שינוי
-    }
-    ctx.putImageData(imageData,0,0);
-  }catch(e){} // אם נכשל — המשך ללא processing
+  toast(S.nightMode?'🌙 חושך פעיל — חשיפה בהירה יותר מהמכשיר':'🌙 חושך כבוי');
 }
 
 // ── TAKE PHOTO ──
@@ -5834,74 +5941,152 @@ function takePhoto(){
   if(typeof getTimerSecs==='function'&&getTimerSecs()>0&&!burstInt){runTimerThenShoot();return;}
   takePhotoNow();
 }
-function takePhotoNow(){
+function _blobToDataURL(blob){
+  // המרה בלבד — אותם בייטים בדיוק, בלי canvas ובלי דחיסה חוזרת
+  return new Promise(function(resolve,reject){
+    const r=new FileReader();
+    r.onload=function(){resolve(r.result);};
+    r.onerror=function(){reject(r.error||new Error('read failed'));};
+    r.readAsDataURL(blob);
+  });
+}
+function _dataURLBytes(dataURL){
+  const b64=String(dataURL||'').split(',')[1]||'';
+  return Math.floor(b64.length*3/4);
+}
+async function _blobDims(blob){
+  try{
+    const img=await createImageBitmap(blob);
+    const d={w:img.width,h:img.height};
+    if(img.close)img.close();
+    return d;
+  }catch(e){return null;}
+}
+// רק כשחייבים: בחירת חסכוני/מאוזן, או קובץ מעל מגבלת ההעלאה
+async function _reencodeBlob(blob,maxSide,jpeg){
+  const img=await createImageBitmap(blob);
+  const scaled=_scaleForCanvas(img.width,img.height,maxSide);
+  const canvas=document.createElement('canvas');
+  canvas.width=scaled.w;canvas.height=scaled.h;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(img,0,0,scaled.w,scaled.h);
+  if(img.close)img.close();
+  return {dataURL:canvas.toDataURL('image/jpeg',jpeg),w:scaled.w,h:scaled.h};
+}
+async function _fitBlobToUploadLimit(blob){
+  // מקטינים בהדרגה רק עד שהקובץ עובר את מגבלת ההעלאה — לא נזרק לתור אינסופי
+  const steps=[[0,0.92],[0.85,0.9],[0.7,0.88],[0.55,0.85],[0.4,0.82]];
+  const dims=await _blobDims(blob);
+  let last=null;
+  for(const step of steps){
+    const maxSide=dims&&step[0]?Math.round(Math.max(dims.w,dims.h)*step[0]):0;
+    last=await _reencodeBlob(blob,maxSide,step[1]);
+    if(_dataURLBytes(last.dataURL)<=MAX_IMAGE_UPLOAD_BYTES)return last;
+  }
+  return last;
+}
+async function takePhotoNow(){
   if(!canCaptureNow()){toast('⏰ האירוע הסתיים');return;}
   if(S.photos>=getPhotoLimit()){toast('הגעת למגבלת התמונות');return;}
+  if(_captureInFlight)return; // רצף לא חופף צילומים
+  _captureInFlight=true;
   _lastPhotoAt=new Date(); // M-04
-  if(flashOn&&torchTrack){
-    torchTrack.applyConstraints({advanced:[{torch:true}]}).then(()=>{setTimeout(()=>torchTrack.applyConstraints({advanced:[{torch:false}]}),600);}).catch(()=>{});
-  } else if(flashOn){
-    const f=document.getElementById('flash');f.style.opacity='1';setTimeout(()=>f.style.opacity='0',150);
-  }
   const meta=getPhotoMetadata();
-  // ── ImageCapture path — Android Chrome only ──────────────────────────────
-  // Captures at full sensor resolution (up to IC_MAX_SIDE) instead of stream frame.
-  // Every Blob goes through canvas+watermark+toDataURL before uploadPhoto — queue unchanged.
-  // Falls back silently to _captureFromCanvas on any failure or missing API.
-  if(_imageCaptureInstance){
-    _imageCaptureInstance.takePhoto()
-      .then(function(blob){
-        if(!blob||blob.size===0) throw new Error('empty blob');
-        return createImageBitmap(blob)
-          .then(function(img){
-            const scaled=_scaleForCanvas(img.width,img.height);
-            const canvas=document.getElementById('preview-canvas');
-            canvas.width=scaled.w; canvas.height=scaled.h;
-            const ctx=canvas.getContext('2d');
-            ctx.drawImage(img,0,0,scaled.w,scaled.h);
-            applyNightSafe(ctx,scaled.w,scaled.h);
-            burnWatermark(ctx,scaled.w,scaled.h);
-            const dataURL=canvas.toDataURL('image/jpeg',getJpegQuality());
-            _finishCapture(dataURL,meta);
-          });
-      })
-      .catch(function(e){
-        console.warn('[MP] ImageCapture failed — fallback to canvas:',e.message);
-        _captureFromCanvas(meta);
-      });
-    return;
+  let torchLit=false;
+  try{
+    if(_imageCaptureInstance){
+      // ── מקור חיישן: פלאש אמיתי אם המכשיר תומך, אחרת פנס מתוזמן סביב הצילום ──
+      const settings={};
+      const caps=_photoCaps||{};
+      const q=photoQuality();
+      if(caps.imageWidth&&caps.imageWidth.max){
+        let tw=caps.imageWidth.max,th=caps.imageHeight?caps.imageHeight.max:0;
+        if(q.maxSide&&Math.max(tw,th)>q.maxSide){
+          const sc=_scaleForCanvas(tw,th,q.maxSide);tw=sc.w;th=sc.h;
+        }
+        settings.imageWidth=tw;
+        if(th)settings.imageHeight=th;
+      }
+      const fillModes=caps.fillLightMode||[];
+      if(flashOn&&fillModes.includes('flash'))settings.fillLightMode='flash';
+      else if(flashOn&&torchTrack){
+        await torchTrack.applyConstraints({advanced:[{torch:true}]});
+        torchLit=true;
+        await new Promise(r=>setTimeout(r,250)); // נותנים לחשיפה להתייצב עם הפנס
+      }else if(flashOn){
+        toast('⚠ פלאש לא נתמך במכשיר הזה — מצלם בלי פלאש');
+      }
+      let blob;
+      try{blob=await _imageCaptureInstance.takePhoto(settings);}
+      catch(e1){
+        if(Object.keys(settings).length){
+          console.warn('[MP] takePhoto with settings failed, retry plain:',e1.message);
+          blob=await _imageCaptureInstance.takePhoto();
+        }else throw e1;
+      }
+      if(!blob||blob.size===0)throw new Error('empty blob');
+      const dims=await _blobDims(blob);
+      let dataURL,info;
+      if(blob.size>MAX_IMAGE_UPLOAD_BYTES){
+        const fitted=await _fitBlobToUploadLimit(blob);
+        dataURL=fitted.dataURL;info={w:fitted.w,h:fitted.h,bytes:_dataURLBytes(dataURL)};
+        toast('⚠ התמונה המקורית גדולה ממגבלת ההעלאה — הוקטנה רק כדי שתעלה');
+      }else if(q.maxSide&&dims&&Math.max(dims.w,dims.h)>q.maxSide){
+        const re=await _reencodeBlob(blob,q.maxSide,q.jpeg);
+        dataURL=re.dataURL;info={w:re.w,h:re.h,bytes:_dataURLBytes(dataURL)};
+      }else{
+        dataURL=await _blobToDataURL(blob); // מקור כמו שהוא
+        info={w:dims?dims.w:null,h:dims?dims.h:null,bytes:blob.size};
+      }
+      meta.captureWidth=info.w;meta.captureHeight=info.h;meta.captureBytes=info.bytes;
+      _finishCapture(dataURL,meta,info);
+      return;
+    }
+    // ── בלי ImageCapture (אייפון): הפריים הגדול ביותר שהזרם נותן ──
+    if(flashOn&&torchTrack){
+      await torchTrack.applyConstraints({advanced:[{torch:true}]});
+      torchLit=true;
+      await new Promise(r=>setTimeout(r,250));
+    }else if(flashOn){
+      toast('⚠ פלאש לא נתמך במכשיר הזה — מצלם בלי פלאש');
+    }
+    _captureFromCanvas(meta);
+  }catch(e){
+    console.warn('[MP] capture failed — canvas fallback:',e&&e.message);
+    try{_captureFromCanvas(meta);}
+    catch(e2){toast('⚠ הצילום נכשל — נסה שוב');}
+  }finally{
+    if(torchLit&&torchTrack)torchTrack.applyConstraints({advanced:[{torch:false}]}).catch(()=>{});
+    _captureInFlight=false;
   }
-  // ── Canvas fallback path (iOS/Safari + all non-ImageCapture browsers) ────
-  _captureFromCanvas(meta);
 }
-// ── ImageCapture helper: downscale to IC_MAX_SIDE on long side ──
-function _scaleForCanvas(naturalW,naturalH){
-  const maxSide=Math.max(naturalW,naturalH);
-  if(maxSide<=IC_MAX_SIDE) return {w:naturalW,h:naturalH};
-  const scale=IC_MAX_SIDE/maxSide;
+function _scaleForCanvas(naturalW,naturalH,maxSide){
+  if(!maxSide)return {w:naturalW,h:naturalH};
+  const long=Math.max(naturalW,naturalH);
+  if(long<=maxSide)return {w:naturalW,h:naturalH};
+  const scale=maxSide/long;
   return {w:Math.round(naturalW*scale),h:Math.round(naturalH*scale)};
 }
-// ── Canvas fallback: identical to original takePhotoNow canvas logic ──────
 function _captureFromCanvas(meta){
   const vid=document.getElementById('cam-vid');
-  const canvas=document.getElementById('preview-canvas');
+  if(!vid||!vid.videoWidth){toast('⚠ המצלמה עוד לא מוכנה — נסה שוב');return;}
+  const q=photoQuality();
+  const scaled=_scaleForCanvas(vid.videoWidth,vid.videoHeight,q.maxSide);
+  const canvas=document.createElement('canvas');
+  canvas.width=scaled.w;canvas.height=scaled.h;
   const ctx=canvas.getContext('2d');
-  canvas.width=vid.videoWidth||1920; canvas.height=vid.videoHeight||1080;
-  if(vid.videoWidth){
-    ctx.drawImage(vid,0,0,canvas.width,canvas.height);
-    applyNightSafe(ctx,canvas.width,canvas.height);
-    burnWatermark(ctx,canvas.width,canvas.height);
-  } else {
-    ctx.fillStyle='#1A1A2E';ctx.fillRect(0,0,640,480);
-    ctx.fillStyle='#00FF88';ctx.font='48px sans-serif';ctx.textAlign='center';ctx.fillText('📷',320,250);
-    burnWatermark(ctx,640,480);
-  }
-  const dataURL=canvas.toDataURL('image/jpeg',getJpegQuality());
-  _finishCapture(dataURL,meta);
+  if(camFacingMode==='user'){ctx.translate(scaled.w,0);ctx.scale(-1,1);} // כמו בתצוגה
+  ctx.drawImage(vid,0,0,scaled.w,scaled.h);
+  const dataURL=canvas.toDataURL('image/jpeg',q.jpeg);
+  const info={w:scaled.w,h:scaled.h,bytes:_dataURLBytes(dataURL)};
+  meta.captureWidth=info.w;meta.captureHeight=info.h;meta.captureBytes=info.bytes;
+  _finishCapture(dataURL,meta,info);
 }
 // ── Merge point: dataURL (never Blob) → uploadPhoto. Pipeline unchanged. ──
-function _finishCapture(dataURL,meta){
+function _finishCapture(dataURL,meta,info){
   capturedDataURLs.push(dataURL);
+  if(capturedDataURLs.length>5)capturedDataURLs.shift(); // לא מחזיקים מקורות ענק בזיכרון
+  _sessionBytes+=(info&&info.bytes)||_dataURLBytes(dataURL);
   // S2: Camera First — upload immediately, no preview overlay
   // showPhotoPreview() preserved for future optional use; not called by default
   const _thumb=document.getElementById('last-thumb');
@@ -5913,6 +6098,15 @@ function showPhotoPreview(dataURL,meta){
   const preview=document.getElementById('photo-preview');
   preview.style.display='flex';
   preview._meta=meta||getPhotoMetadata();
+  preview._dataURL=dataURL; // המקור נשמר; הקנבס הוא תצוגה בלבד
+  const canvas=document.getElementById('preview-canvas');
+  const img=new Image();
+  img.onload=function(){
+    const sc=_scaleForCanvas(img.naturalWidth,img.naturalHeight,1200);
+    canvas.width=sc.w;canvas.height=sc.h;
+    canvas.getContext('2d').drawImage(img,0,0,sc.w,sc.h);
+  };
+  img.src=dataURL;
   let secs=15;
   document.getElementById('preview-countdown').textContent=secs;
   if(previewCountdownInt)clearInterval(previewCountdownInt);
@@ -5920,7 +6114,7 @@ function showPhotoPreview(dataURL,meta){
     secs--;
     const el=document.getElementById('preview-countdown');
     if(el)el.textContent=secs;
-    if(secs<=0){clearInterval(previewCountdownInt);previewCountdownInt=null;const canvas=document.getElementById('preview-canvas');uploadPhoto(canvas.toDataURL('image/jpeg',getJpegQuality()),preview._meta);hidePhotoPreview();}
+    if(secs<=0){clearInterval(previewCountdownInt);previewCountdownInt=null;uploadPhoto(preview._dataURL,preview._meta);hidePhotoPreview();}
   },1000);
 }
 
@@ -5932,9 +6126,9 @@ function deletePreviewPhoto(){
 function approvePhotoNow(){
   if(!canCaptureNow()){toast('⏰ האירוע הסתיים — לא ניתן לשמור תמונה');return;}
   clearInterval(previewCountdownInt);previewCountdownInt=null;
-  const canvas=document.getElementById('preview-canvas');
-  const dataURL=canvas.toDataURL('image/jpeg',getJpegQuality());
   const preview=document.getElementById('photo-preview');
+  const dataURL=preview._dataURL;
+  if(!dataURL){hidePhotoPreview();return;}
   const meta=preview._meta||getPhotoMetadata();
   hidePhotoPreview();uploadPhoto(dataURL,meta);toast('✓ תמונה אושרה!');
 }
@@ -6063,7 +6257,10 @@ async function uploadPhoto(dataURL,meta){
     uploadedAt:null,
     cloudUrl:null,
     scenarioId:(meta&&meta.scenarioId)||'main',
-    scenarioName:(meta&&meta.scenarioName)||'האירוע המרכזי'
+    scenarioName:(meta&&meta.scenarioName)||'האירוע המרכזי',
+    captureWidth:(meta&&meta.captureWidth)||null,
+    captureHeight:(meta&&meta.captureHeight)||null,
+    captureBytes:(meta&&meta.captureBytes)||null
   };
   addPhotoToEvent(photoObj,eventCode);
   updCamUI();
@@ -6211,19 +6408,20 @@ function getSupportedMimeType(){
   for(const t of types){try{if(MediaRecorder.isTypeSupported(t))return t;}catch(e){}}
   return '';
 }
-function toggleRec(){
+async function toggleRec(){
+  if(_recStarting)return;
   if(!S.recTimer){
     if(!canCaptureNow()){toast('⏰ האירוע הסתיים — לא ניתן להקליט וידאו');return;}
     if(S.camStream&&window.MediaRecorder){
+      _recStarting=true;
       try{
+        const actual=await applyVideoResolution(); // תווית וקצב לפי מה שהמכשיר באמת נותן
         const mimeType=getSupportedMimeType();
-        // קצב ריאלי לקליטת אולם: 720p=2.5Mbps, 1080p=5Mbps, 4K=10Mbps.
-        // עם מגבלת הזמן (60/60/30 שניות) הקובץ נשאר מתחת ל-50MB.
-        const bitrateMap=[2500000, 5000000, 10000000];
-        const videoBitsPerSecond=bitrateMap[S.vidResIdx||1];
-        const options=mimeType
-          ?{mimeType, videoBitsPerSecond}
-          :{videoBitsPerSecond};
+        const videoBitsPerSecond=actual?actual.bitrate:videoBitrateFor(1920,1080);
+        const hasAudioTrack=S.camStream.getAudioTracks&&S.camStream.getAudioTracks().length>0;
+        const options=Object.assign(
+          mimeType?{mimeType,videoBitsPerSecond}:{videoBitsPerSecond},
+          hasAudioTrack?{audioBitsPerSecond:128000}:{});
         // הודע למשתמש אם אין audio track ב-stream
         const hasAudio=S.camStream.getAudioTracks&&S.camStream.getAudioTracks().length>0;
         if(!hasAudio) toast('🔇 הסרטון יוקלט ללא קול — המיקרופון לא אושר');
@@ -6245,6 +6443,7 @@ function toggleRec(){
               +Math.round(MAX_VIDEO_UPLOAD_BYTES/1048576)+'MB) — הוא לא עלה לגלריה. צלם סרטון קצר יותר.',6000);
             return;
           }
+          _sessionBytes+=blob.size;
           const localUrl=URL.createObjectURL(blob);
           const ts=new Date().toISOString();
           const captureId=makeCaptureId();
@@ -6269,8 +6468,12 @@ function toggleRec(){
             :'⚠ הסרטון בתור במכשיר אבל לא נשמר לאחסון — אל תסגור את הדף עד שיעלה.');
           processUploadQueue();
         };
+        S.recSecs=0;
+        const _rt=document.getElementById('cam-rectm');if(_rt)_rt.textContent='00:00';
+        updateRecMaxBadge();
         S.mediaRecorder.start(500);
       }catch(e){toast('⚠ הקלטת וידאו לא נתמכת: '+e.message);return;}
+      finally{_recStarting=false;}
     } else {toast('⚠ המצלמה לא מוכנה');return;}
     S.recTimer=setInterval(()=>{
       S.recSecs++;const m=Math.floor(S.recSecs/60),sec=S.recSecs%60;
@@ -6293,20 +6496,21 @@ function stopRec(){
 }
 
 // ── SETTINGS ──
-function cycleMB(){S.mbIdx=(S.mbIdx+1)%S.mbOptions.length;document.getElementById('mb-val').textContent=S.mbOptions[S.mbIdx];saveCameraSettings();toast('📷 '+S.mbOptions[S.mbIdx]);}
-
-// JPEG quality לפי בחירת המשתמש — mbIdx: 0=5MP, 1=8MP, 2=12MP, 3=48MP
-function getJpegQuality(){
-  const qualityMap=[0.75, 0.85, 0.92, 0.97];
-  return qualityMap[S.mbIdx||1];
+function cycleMB(){
+  S.mbIdx=((S.mbIdx??2)+1)%S.mbOptions.length;
+  document.getElementById('mb-val').textContent=S.mbOptions[S.mbIdx];
+  saveCameraSettings();
+  toast('📷 '+photoQuality().label);
 }
-function cycleVidRes(){
-  S.vidResIdx=(S.vidResIdx+1)%S.vidResOptions.length;
+function getJpegQuality(){return photoQuality().jpeg;}
+async function cycleVidRes(){
+  if(S.recTimer){toast('⚠ אי אפשר לשנות רזולוציה באמצע הקלטה');return;}
+  S.vidResIdx=((S.vidResIdx??1)+1)%S.vidResOptions.length;
   const label=S.vidResOptions[S.vidResIdx];
   document.getElementById('vid-res-val').textContent=label;saveCameraSettings();
-  toast('🎬 '+label+' — פותח מצלמה מחדש...');
-  // רפתח מצלמה עם constraints חדשים
-  if(S.camStream) openCameraStream();
+  _actualVideo=null;updateRecMaxBadge();
+  if(S.camStream&&S.camMode==='video')await applyVideoResolution();
+  else toast('🎬 וידאו '+label+' — יחול במצב וידאו, עד '+maxVideoSeconds()+' שניות');
 }
 
 // ── פוקוס + Bokeh ──
@@ -6314,14 +6518,13 @@ function handleViewfinderTap(e){
   if(!S.camStream)return;
   const vf=document.getElementById('viewfinder');
   const rect=vf.getBoundingClientRect();
-  const x=(e.clientX-rect.left)/rect.width;
-  const y=(e.clientY-rect.top)/rect.height;
+  const tapX=(e.clientX-rect.left)/rect.width;
+  const tapY=(e.clientY-rect.top)/rect.height;
 
-  // הצג מעגל פוקוס
   const ring=document.getElementById('focus-ring');
   if(ring){
-    ring.style.left=e.clientX+'px';
-    ring.style.top=e.clientY+'px';
+    ring.style.left=(e.clientX-rect.left)+'px';
+    ring.style.top=(e.clientY-rect.top)+'px';
     ring.style.display='block';
     ring.style.opacity='1';
     ring.style.transform='translate(-50%,-50%) scale(1.3)';
@@ -6329,19 +6532,34 @@ function handleViewfinderTap(e){
     setTimeout(()=>{ring.style.opacity='0';setTimeout(()=>ring.style.display='none',300);},1500);
   }
 
-  // Native focus point
-  const vtrack=S.camStream?.getVideoTracks()[0];
-  if(vtrack){
-    try{
-      vtrack.applyConstraints({advanced:[{
-        pointOfInterest:{x,y},
-        focusMode:'manual'
-      }]}).catch(()=>{
-        // fallback — continuous
+  // מיפוי מהתצוגה החתוכה (object-fit:cover) לנקודה בחיישן, כולל מראה קדמית
+  const vid=document.getElementById('cam-vid');
+  let x=tapX,y=tapY;
+  if(vid&&vid.videoWidth&&rect.width&&rect.height){
+    const va=vid.videoWidth/vid.videoHeight, fa=rect.width/rect.height;
+    if(va>fa){const vis=fa/va;x=(1-vis)/2+tapX*vis;}
+    else{const vis=va/fa;y=(1-vis)/2+tapY*vis;}
+  }
+  if(camFacingMode==='user')x=1-x;
+  x=Math.min(1,Math.max(0,x));y=Math.min(1,Math.max(0,y));
+
+  const vtrack=S.camStream.getVideoTracks()[0];
+  if(!vtrack)return;
+  const backToContinuous=function(){
+    if(_focusReturnTimer)clearTimeout(_focusReturnTimer);
+    _focusReturnTimer=setTimeout(function(){
+      vtrack.applyConstraints({advanced:[{focusMode:'continuous',exposureMode:'continuous'}]}).catch(()=>{});
+    },2500);
+  };
+  vtrack.applyConstraints({advanced:[{
+    pointsOfInterest:[{x:x,y:y}],focusMode:'continuous',exposureMode:'continuous'
+  }]}).then(backToContinuous).catch(function(){
+    vtrack.applyConstraints({advanced:[{pointOfInterest:{x:x,y:y},focusMode:'manual'}]})
+      .then(backToContinuous)
+      .catch(function(){
         vtrack.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
       });
-    }catch(e){}
-  }
+  });
 }
 
 // ── הגדרות בלרוחב ──
@@ -6401,30 +6619,18 @@ function startBurst(e){
 function stopBurst(){
   if(burstTimer){clearTimeout(burstTimer);burstTimer=null;}
   if(burstInt){clearInterval(burstInt);burstInt=null;}
-  if(isBursting){toast('✓ רצף הסתיים');isBursting=false;}
+  if(isBursting){toast('✓ רצף הסתיים');isBursting=false;_burstSuppressClick=true;}
 }
 function takePhotoSilent(){
+  // רצף באותה איכות בדיוק כמו צילום רגיל — אותו מסלול, בלי הורדת איכות
   if(!canCaptureNow())return;
   if(S.photos>=getPhotoLimit())return;
-  _lastPhotoAt=new Date(); // M-04
-  const vid=document.getElementById('cam-vid');
-  if(!vid||!vid.videoWidth){return;} // מצלמה עוד לא מוכנה — לא קורסים
-  const canvas=document.createElement('canvas');
-  canvas.width=vid.videoWidth||640;canvas.height=vid.videoHeight||480;
-  const ctx=canvas.getContext('2d');
-  if(!ctx)return;
-  ctx.drawImage(vid,0,0);
-  burnWatermark(ctx,canvas.width,canvas.height);
-  const dataURL=canvas.toDataURL('image/jpeg',getJpegQuality());
-  const thumb=document.getElementById('last-thumb');
-  if(thumb)thumb.innerHTML=`<img src="${esc(safeMediaUrl(dataURL))}" style="width:100%;height:100%;object-fit:cover;border-radius:8px;"/>`;
-  uploadPhoto(dataURL,getPhotoMetadata());
-  // S2: ripple on shutter instead of per-frame toast
+  takePhotoNow();
   const _sh=document.getElementById('shutterEl');
   if(_sh){_sh.classList.remove('shutter-ripple');void _sh.offsetWidth;_sh.classList.add('shutter-ripple');setTimeout(()=>_sh.classList.remove('shutter-ripple'),380);}
 }
 
-// ── WATERMARK ──
+// ── WATERMARK — נשמר בהמתנה; לא נצרב למקור, כדי לא להרוס איכות/EXIF ──
 function burnWatermark(ctx,width,height){
   ctx.save();
   // Scale font with image width so watermark is visible at any resolution (1.2% of width, min 14px)
@@ -6501,36 +6707,44 @@ function getPhotoMetadata(){
 // ── FALLBACK מצלמה ──
 async function applyCameraFallbacks(vtrack){
   if(!vtrack)return;
-  const methods=[{exposureMode:'manual',exposureTime:20000},{powerLineFrequency:50},{exposureMode:'continuous'}];
-  for(const m of methods){try{await vtrack.applyConstraints({advanced:[m]});break;}catch(e){}}
-  try{await vtrack.applyConstraints({advanced:[{focusMode:'continuous'}]});}catch(e){}
-  try{await vtrack.applyConstraints({advanced:[{whiteBalanceMode:'continuous'}]});}catch(e){}
+  // חשיפה רציפה תמיד + מניעת ריצוד תאורה 50Hz — בלי נעילת חשיפה ידנית
+  const all={exposureMode:'continuous',powerLineFrequency:50,focusMode:'continuous',whiteBalanceMode:'continuous'};
+  try{await vtrack.applyConstraints({advanced:[all]});return;}
+  catch(e){}
+  for(const key of Object.keys(all)){
+    const one={};one[key]=all[key];
+    try{await vtrack.applyConstraints({advanced:[one]});}catch(e2){}
+  }
 }
 
-// FIX: Real flashlight via torch constraint
+// פלאש: חימוש לצילום הבא — הבזק חיישן אם נתמך, אחרת פנס מתוזמן סביב הצילום
+function flashSupported(){
+  const modes=(_photoCaps&&_photoCaps.fillLightMode)||[];
+  return modes.includes('flash')||!!torchTrack;
+}
+function updateFlashChip(){
+  const chip=document.getElementById('flash-chip');
+  const val=document.getElementById('flash-val');
+  if(!chip||!val)return;
+  if(!flashSupported()){flashOn=false;val.textContent='לא נתמך';chip.classList.remove('active');chip.style.opacity='0.5';}
+  else{val.textContent=flashOn?'פעיל':'כבוי';chip.classList.toggle('active',flashOn);chip.style.opacity='1';}
+}
 async function toggleFlash(){
-  const next=!flashOn;
-  if(!torchTrack){
-    flashOn=false;
-    document.getElementById('flash-val').textContent='לא נתמך';
-    document.getElementById('flash-chip').classList.remove('active');
-    toast('⚠ המכשיר/דפדפן הזה לא נותן שליטה בפנס');
+  if(_imageCaptureInstance&&!_photoCaps&&_imageCaptureInstance.getPhotoCapabilities){
+    try{_photoCaps=await _imageCaptureInstance.getPhotoCapabilities();}catch(e){}
+  }
+  if(!flashSupported()){
+    flashOn=false;updateFlashChip();
+    toast('⚠ המכשיר/דפדפן הזה לא נותן פלאש למצלמה');
     return;
   }
-  try{
-    await torchTrack.applyConstraints({advanced:[{torch:next}]});
-    flashOn=next;
-    document.getElementById('flash-val').textContent=flashOn?'פעיל':'כבוי';
-    document.getElementById('flash-chip').classList.toggle('active',flashOn);
-    toast(flashOn?'🔦 פנס פעיל':'🔦 פנס כבוי');
-  }catch(e){
-    flashOn=false;
-    document.getElementById('flash-val').textContent='לא נתמך';
-    toast('⚠ לא הצלחנו להפעיל פנס במכשיר הזה');
-  }
+  flashOn=!flashOn;
+  updateFlashChip();
+  toast(flashOn?'⚡ פלאש פעיל לצילום':'⚡ פלאש כבוי');
 }
 
 async function flipCamera(){
+  if(S.recTimer)stopRec();
   camFacingMode=camFacingMode==='environment'?'user':'environment';
   await openCameraStream();toast(camFacingMode==='user'?'🤳 מצלמה קדמית':'📷 מצלמה אחורית');
 }
@@ -6614,11 +6828,13 @@ function updCamUI(){
   const cnt=document.getElementById('cam-cnt');if(cnt)cnt.textContent=S.photos;
   const limEl=document.getElementById('cam-limit');if(limEl)limEl.textContent=photoLimit>=9999?'∞':photoLimit;
   const prog=document.getElementById('cam-prog');if(prog){prog.style.width=pct+'%';prog.style.background=pct>80?'var(--red)':'var(--neon)';}
-  const mb=document.getElementById('cam-mb');if(mb)mb.textContent=Math.round(S.photos*7.5);
+  const actualMB=Math.round(_sessionBytes/1048576*10)/10;
+  const mb=document.getElementById('cam-mb');if(mb)mb.textContent=actualMB;
 
-  // חישוב אחסון לפי חבילה שנרכשה (לא קבוע)
+  // בפיילוט הנפח בענן בעל האירוע — מציגים בייטים אמיתיים, לא הערכה מומצאת.
+  // במודל חבילה עתידי נשמרת הערכת מכסה בהמתנה.
   const storLimitMB=(S.ev.storageGB||5)*1024;
-  const storUsedMB=Math.round(S.photos*7.5);
+  const storUsedMB=isOwnerCloudPilot()?actualMB:Math.round(S.photos*7.5);
   const storPct=Math.min(storUsedMB/storLimitMB*100,100);
 
   // פיילוט בענן בעל האירוע: אין חסימת אחסון ואין אזהרות נפח —
@@ -6648,7 +6864,8 @@ function updCamUI(){
     storFill.style.background=storPct>=95?'var(--red)':storPct>=80?'var(--amber)':'var(--neon)';
   }
   const storUsedEl=document.getElementById('cam-stor-used');if(storUsedEl)storUsedEl.textContent=storUsedMB;
-  const storTotalEl=document.getElementById('cam-stor-total');if(storTotalEl)storTotalEl.textContent=storLimitMB;
+  const storTotalEl=document.getElementById('cam-stor-total');if(storTotalEl)storTotalEl.textContent=pilotUnlimited?'∞':storLimitMB;
+  if(pilotUnlimited&&storFill)storFill.style.width='0%';
 
   const sig=document.getElementById('cam-sig');if(sig)sig.style.display=S.pending>0?'block':'none';
   const pend=document.getElementById('cam-pend');if(pend)pend.textContent=S.pending;
@@ -6665,8 +6882,9 @@ function stopCamera(){
   if(S.camStream)S.camStream.getTracks().forEach(t=>t.stop());S.camStream=null;
   if(S.tmrInt){clearInterval(S.tmrInt);S.tmrInt=null;}
   stopRec();
-  if(torchTrack&&flashOn){torchTrack.applyConstraints({advanced:[{torch:false}]}).catch(()=>{});flashOn=false;}
-  torchTrack=null;
+  if(torchTrack){torchTrack.applyConstraints({advanced:[{torch:false}]}).catch(()=>{});}
+  flashOn=false;
+  torchTrack=null;_trackCaps=null;_zoomCaps=null;_photoCaps=null;_actualVideo=null;
   _imageCaptureInstance=null;
   S.currentZoom=1;
   S.zoomBarVisible=false;
@@ -6959,15 +7177,6 @@ document.addEventListener('touchstart', e => {
 
 function handlePinchZoom(e){
   if(_pinchStartDist === 0) return;
-  const dist = Math.hypot(
-    e.touches[0].clientX - e.touches[1].clientX,
-    e.touches[0].clientY - e.touches[1].clientY
-  );
-  const ratio = dist / _pinchStartDist;
-  const newZoom = Math.min(Math.max(_pinchStartZoom * ratio, 1), 5);
-  S.currentZoom = newZoom;
-
-  // הצג מחוון
   let zi = document.getElementById('zoom-indicator');
   if(!zi){
     zi = document.createElement('div');
@@ -6975,11 +7184,17 @@ function handlePinchZoom(e){
     zi.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,0.65);color:#00FF88;font-family:"Bebas Neue",sans-serif;font-size:32px;letter-spacing:2px;padding:10px 20px;border-radius:20px;z-index:30;pointer-events:none;transition:opacity 0.3s;';
     document.querySelector('.viewfinder')?.appendChild(zi);
   }
-  zi.textContent = newZoom.toFixed(1) + '×';
   zi.style.opacity = '1';
-
-  // native zoom בלבד — לא נוגע ב-CSS
-  applyZoom(newZoom);
+  if(!_zoomCaps){zi.textContent='זום לא נתמך';return;}
+  const dist = Math.hypot(
+    e.touches[0].clientX - e.touches[1].clientX,
+    e.touches[0].clientY - e.touches[1].clientY
+  );
+  const ratio = dist / _pinchStartDist;
+  const target = Math.min(_zoomCaps.max, Math.max(_zoomCaps.min, _pinchStartZoom * ratio));
+  applyZoom(target).then(function(actual){
+    if(actual!=null)zi.textContent = actual.toFixed(1) + '×';
+  });
 }
 
 document.addEventListener('touchend', e => {
@@ -7008,7 +7223,8 @@ document.addEventListener('visibilitychange', async () => {
       S.camStream.getTracks().forEach(t=>t.stop());
       S.camStream=null;
     }
-    torchTrack=null;
+    torchTrack=null;_trackCaps=null;_zoomCaps=null;_photoCaps=null;_imageCaptureInstance=null;
+    if(S.recTimer)stopRec();
     // בדוק האם האירוע עדיין פעיל
     if(!canCaptureNow()){
       toast('⏰ האירוע הסתיים — מועבר לגלריה');
