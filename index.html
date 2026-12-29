@@ -1978,14 +1978,28 @@ function home(){
 // בתוך האפליקציה, ורק במסך הבית לחיצה ראשונה מזהירה ושנייה
 // בתוך 2 שניות יוצאת/נועלת לפי מנגנון הנעילה הקיים.
 let _mpExitArmedAt=0;
+let _mpGuardArmedByUser=false;
 function _mpArmBackGuard(){
   try{history.pushState({mpBackGuard:1},'',window.location.href);}catch(e){}
 }
+// אנדרואיד מדלג בחזור על רשומת history שנדחפה בלי לחיצת משתמש
+// (history manipulation intervention), ולכן שומר שנדחף רק בטעינה
+// לא נתפס במסך הבית והאפליקציה נסגרה מיד. דוחפים שוב בלחיצה
+// הראשונה, כך שהרשומה בראש נוצרה באינטראקציה ולא תידלג.
+function _mpArmBackGuardByUser(){
+  if(_mpGuardArmedByUser)return;
+  _mpGuardArmedByUser=true;
+  _mpArmBackGuard();
+}
+['pointerdown','touchend','keydown'].forEach(function(ev){
+  window.addEventListener(ev,_mpArmBackGuardByUser,{capture:true,passive:true});
+});
 function _mpIsRootScreen(){
   if(S.isGuest)return S.cur==='camera'&&S.hist.length<=1;
   return S.hist.length<=1;
 }
 function _mpHandleDeviceBack(){
+  _mpGuardArmedByUser=false;
   _mpArmBackGuard();
   const lb=document.getElementById('lb');
   if(lb&&lb.classList.contains('open')){closeLB();_mpExitArmedAt=0;return;}

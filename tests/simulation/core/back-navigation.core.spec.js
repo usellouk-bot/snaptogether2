@@ -106,3 +106,18 @@ test('BACK-05: לוח בקרה בשורש — לחיצה ראשונה מזהיר
   await page.waitForFunction(() => isDeviceLocked());
   expect(await page.evaluate(() => window.__authCalls.filter(c => c[0] === 'signOut'))).toEqual([]);
 });
+
+test('BACK-06: מסך בית באפליקציה — שומר נדחף שוב בלחיצת משתמש, חזור מזהיר ולא סוגר', async ({ page }) => {
+  await openApp(page);
+  const before = await page.evaluate(() => history.length);
+  // לחיצת משתמש אמיתית במסך הבית (כמו פתיחה בטביעה/נגיעה)
+  await page.mouse.click(20, 20);
+  await page.waitForFunction((n) => history.length === n + 1, before);
+  expect(await page.evaluate(() => _mpGuardArmedByUser)).toBe(true);
+  // לחיצה נוספת לא מערימה עוד רשומות
+  await page.mouse.click(20, 20);
+  expect(await page.evaluate(() => history.length)).toBe(before + 1);
+  await page.goBack();
+  await page.waitForFunction(() => document.getElementById('toast').textContent.includes('לחץ שוב כדי לצאת'));
+  expect(await page.evaluate(() => S.cur)).toBe('home');
+});

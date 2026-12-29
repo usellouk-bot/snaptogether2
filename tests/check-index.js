@@ -1231,6 +1231,9 @@ check('ST-BACK-002: בשורש לחיצה כפולה כדי לצאת/לנעול'
 check('ST-BACK-003: חזור פנימי קודם — מסכים באפליקציה, לשוניות/פרטים בדשבורד',
   html.includes('function _mpIsRootScreen()') && adminHtml.includes('function _admPushNav()')
   && fs.existsSync(path.join(__dirname, 'simulation', 'core', 'back-navigation.core.spec.js')));
+check('ST-BACK-004: שומר־חזור באפליקציה נדחף שוב בלחיצת משתמש (אנדרואיד לא מדלג)',
+  html.includes('function _mpArmBackGuardByUser()')
+  && html.includes("addEventListener(ev,_mpArmBackGuardByUser"));
 
 
 check('ST-GUEST-001: אורח זכור חוזר לאירוע שלו ישר למצלמה',
