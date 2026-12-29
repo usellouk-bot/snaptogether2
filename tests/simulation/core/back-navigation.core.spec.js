@@ -121,3 +121,47 @@ test('BACK-06: מסך בית באפליקציה — שומר נדחף שוב ב�
   await page.waitForFunction(() => document.getElementById('toast').textContent.includes('לחץ שוב כדי לצאת'));
   expect(await page.evaluate(() => S.cur)).toBe('home');
 });
+
+test('BACK-07: חזור, המתנה, חזור שוב בלי נגיעה — עדיין מזהיר ולא סוגר', async ({ page }) => {
+  await openApp(page);
+  await page.mouse.click(20, 20);
+  await page.waitForFunction(() => _mpGuardArmedByUser);
+  const len = await page.evaluate(() => history.length);
+  for (let i = 0; i < 3; i++) {
+    await page.goBack();
+    await page.waitForFunction(() =>
+      document.getElementById('toast').textContent.includes('לחץ שוב כדי לצאת')
+      && history.state && history.state.mpBackGuard >= _mpGuardTopId);
+    expect(await page.evaluate(() => S.cur)).toBe('home');
+    // אין ערימת רשומות: אותו שומר נדרך מחדש בחזרה קדימה
+    expect(await page.evaluate(() => history.length)).toBe(len);
+    await page.waitForTimeout(2100);
+  }
+});
+
+test('BACK-08: חזור כפול מהיר אחרי אזהרה קודמת — נועל בטביעה', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => {
+    mpCurrentUser = { uid: 'owner1', isAnonymous: false, email: 'o@sim.test' };
+    auth.currentUser = mpCurrentUser;
+    localStorage.setItem('mp_biometric_lock_v1', JSON.stringify({ users: {
+      owner1: { uid: 'owner1', credentialId: 'AQID', createdAt: '', transports: ['internal'] } } }));
+    _biometricUnlockedUid = 'owner1';
+  });
+  await page.mouse.click(20, 20);
+  await page.waitForFunction(() => _mpGuardArmedByUser);
+  // אזהרה ראשונה, המתנה שתפוג, אזהרה שנייה בלי נגיעה, ואז חזור מהיר = נעילה
+  await page.goBack();
+  await page.waitForFunction(() =>
+    document.getElementById('toast').textContent.includes('לחץ שוב כדי לצאת')
+    && history.state && history.state.mpBackGuard >= _mpGuardTopId);
+  await page.waitForTimeout(2100);
+  await page.goBack();
+  await page.waitForFunction(() =>
+    document.getElementById('toast').textContent.includes('לחץ שוב כדי לצאת')
+    && history.state && history.state.mpBackGuard >= _mpGuardTopId);
+  expect(await page.evaluate(() => isDeviceLocked())).toBe(false);
+  await page.goBack();
+  await page.waitForFunction(() => isDeviceLocked());
+  expect(await page.evaluate(() => S.cur)).toBe('home');
+});

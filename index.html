@@ -1978,14 +1978,21 @@ function home(){
 // בתוך האפליקציה, ורק במסך הבית לחיצה ראשונה מזהירה ושנייה
 // בתוך 2 שניות יוצאת/נועלת לפי מנגנון הנעילה הקיים.
 let _mpExitArmedAt=0;
+let _mpGuardSeq=0;
+let _mpGuardTopId=0;
 let _mpGuardArmedByUser=false;
+let _mpExiting=false;
 function _mpArmBackGuard(){
-  try{history.pushState({mpBackGuard:1},'',window.location.href);}catch(e){}
+  _mpGuardTopId=++_mpGuardSeq;
+  try{history.pushState({mpBackGuard:_mpGuardTopId},'',window.location.href);}catch(e){}
 }
 // אנדרואיד מדלג בחזור על רשומת history שנדחפה בלי לחיצת משתמש
-// (history manipulation intervention), ולכן שומר שנדחף רק בטעינה
-// לא נתפס במסך הבית והאפליקציה נסגרה מיד. דוחפים שוב בלחיצה
-// הראשונה, כך שהרשומה בראש נוצרה באינטראקציה ולא תידלג.
+// (history manipulation intervention). רשומה שנדחפת בתוך popstate
+// עצמו גם היא בלי אינטראקציה, ולכן החזור הראשון נתפס אבל הבא
+// דילג על השומר וסגר את האפליקציה. לכן לא דוחפים רשומה חדשה בכל
+// חזור: דוחפים שומר אחד בלחיצת המשתמש הראשונה, ובכל טיפול בחזור
+// חוזרים קדימה (history.forward) לאותה רשומה עצמה, כך שהיא
+// ניתנת לשימוש חוזר בלי הגבלה ובלי ערימת רשומות.
 function _mpArmBackGuardByUser(){
   if(_mpGuardArmedByUser)return;
   _mpGuardArmedByUser=true;
@@ -1994,21 +2001,27 @@ function _mpArmBackGuardByUser(){
 ['pointerdown','touchend','keydown'].forEach(function(ev){
   window.addEventListener(ev,_mpArmBackGuardByUser,{capture:true,passive:true});
 });
+function _mpRearmBackGuard(){
+  try{history.forward();}catch(e){}
+}
 function _mpIsRootScreen(){
   if(S.isGuest)return S.cur==='camera'&&S.hist.length<=1;
   return S.hist.length<=1;
 }
-function _mpHandleDeviceBack(){
-  _mpGuardArmedByUser=false;
-  _mpArmBackGuard();
+function _mpHandleDeviceBack(event){
+  const st=event&&event.state;
+  if(_mpExiting){history.go(-1);return;}
+  // הגעה קדימה לרשומת השומר העליונה = הדריכה מחדש עצמה, לא חזור
+  if(st&&st.mpBackGuard&&st.mpBackGuard>=_mpGuardTopId)return;
   const lb=document.getElementById('lb');
-  if(lb&&lb.classList.contains('open')){closeLB();_mpExitArmedAt=0;return;}
+  if(lb&&lb.classList.contains('open')){closeLB();_mpExitArmedAt=0;_mpRearmBackGuard();return;}
   const lockEl=document.getElementById('device-lock');
   const lockVisible=!!(lockEl&&lockEl.style.display&&lockEl.style.display!=='none');
   if(!lockVisible&&!_mpIsRootScreen()){
     _mpExitArmedAt=0;
     if(S.cur==='camera'&&!S.isGuest&&typeof stopCamera==='function')stopCamera(true);
     else back();
+    _mpRearmBackGuard();
     return;
   }
   const now=Date.now();
@@ -2018,17 +2031,21 @@ function _mpHandleDeviceBack(){
        &&typeof getBiometricLock==='function'&&getBiometricLock(mpCurrentUser.uid)){
       lockDeviceNow();
       toast('🔒 ננעל. בכניסה הבאה פותחים בטביעת אצבע.',5000);
+      _mpRearmBackGuard();
       return;
     }
-    // יציאה אמיתית: מסירים את השומר שהרגע נדחף וחוזרים מעבר לדף
-    _mpArmBackGuard=function(){};
-    history.go(-2);
+    // יציאה אמיתית: ממשיכים אחורה עד מחוץ לדף, בלי לדרוך שוב
+    _mpExiting=true;
+    history.go(-1);
     return;
   }
   _mpExitArmedAt=now;
   toast('לחץ שוב כדי לצאת',2000);
+  _mpRearmBackGuard();
 }
-window.addEventListener('popstate',function(){_mpHandleDeviceBack();});
+window.addEventListener('popstate',_mpHandleDeviceBack);
+window.addEventListener('pageshow',function(){_mpExiting=false;_mpExitArmedAt=0;});
+try{history.replaceState({mpBackBase:1},'',window.location.href);}catch(e){}
 _mpArmBackGuard();
 function enter(s){
   ({home:renderHome,package:renderPkg,share:renderShare,gallery:renderGallery,
@@ -5435,7 +5452,7 @@ function _mpGuestEventUrl(code){
     const u=new URL(window.location.href);
     if(u.searchParams.get('code')!==code){
       u.searchParams.set('code',code);
-      history.replaceState({mpBackGuard:1},'',u.href);
+      history.replaceState(history.state,'',u.href);
     }
   }catch(e){}
 }

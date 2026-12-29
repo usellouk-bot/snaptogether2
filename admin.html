@@ -602,16 +602,37 @@ function admBack(){
 // בתוך לוח הבקרה; רק בשורש לחיצה ראשונה מזהירה ושנייה בתוך
 // 2 שניות יוצאת/נועלת לפי מנגנון הנעילה הקיים.
 let _mpExitArmedAt=0;
+let _mpGuardSeq=0;
+let _mpGuardTopId=0;
+let _mpGuardArmedByUser=false;
+let _mpExiting=false;
 function _mpArmBackGuard(){
-  try{history.pushState({mpBackGuard:1},'',window.location.href);}catch(e){}
+  _mpGuardTopId=++_mpGuardSeq;
+  try{history.pushState({mpBackGuard:_mpGuardTopId},'',window.location.href);}catch(e){}
 }
-function _mpHandleDeviceBack(){
+// כמו באפליקציה: רשומה שנדחפת בתוך popstate היא בלי אינטראקציה
+// ואנדרואיד מדלג עליה בחזור הבא. דוחפים שומר אחד בלחיצת המשתמש
+// הראשונה, ובכל טיפול בחזור חוזרים קדימה לאותה רשומה עצמה.
+function _mpArmBackGuardByUser(){
+  if(_mpGuardArmedByUser)return;
+  _mpGuardArmedByUser=true;
   _mpArmBackGuard();
+}
+['pointerdown','touchend','keydown'].forEach(function(ev){
+  window.addEventListener(ev,_mpArmBackGuardByUser,{capture:true,passive:true});
+});
+function _mpRearmBackGuard(){
+  try{history.forward();}catch(e){}
+}
+function _mpHandleDeviceBack(event){
+  const st=event&&event.state;
+  if(_mpExiting){history.go(-1);return;}
+  if(st&&st.mpBackGuard&&st.mpBackGuard>=_mpGuardTopId)return;
   const lockEl=document.getElementById('device-lock');
   const lockVisible=!!(lockEl&&lockEl.style.display&&lockEl.style.display!=='none');
   const dash=document.getElementById('adm-dash');
   const dashVisible=!!(dash&&dash.style.display&&dash.style.display!=='none');
-  if(!lockVisible&&dashVisible&&admBack()){_mpExitArmedAt=0;return;}
+  if(!lockVisible&&dashVisible&&admBack()){_mpExitArmedAt=0;_mpRearmBackGuard();return;}
   const now=Date.now();
   if(now-_mpExitArmedAt<2000){
     _mpExitArmedAt=0;
@@ -619,15 +640,20 @@ function _mpHandleDeviceBack(){
        &&typeof getBiometricLock==='function'&&getBiometricLock(mpCurrentUser.uid)){
       lockDeviceNow();
       toast('🔒 ננעל. בכניסה הבאה פותחים בטביעת אצבע.',5000);
+      _mpRearmBackGuard();
       return;
     }
-    history.go(-2);
+    _mpExiting=true;
+    history.go(-1);
     return;
   }
   _mpExitArmedAt=now;
   toast('לחץ שוב כדי לצאת',2000);
+  _mpRearmBackGuard();
 }
-window.addEventListener('popstate',function(){_mpHandleDeviceBack();});
+window.addEventListener('popstate',_mpHandleDeviceBack);
+window.addEventListener('pageshow',function(){_mpExiting=false;_mpExitArmedAt=0;});
+try{history.replaceState({mpBackBase:1},'',window.location.href);}catch(e){}
 _mpArmBackGuard();
 function admBackOrLogout(){admBack();}
 function copyDashboardLink(){
