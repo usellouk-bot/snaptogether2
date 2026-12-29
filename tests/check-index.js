@@ -1220,6 +1220,31 @@ check('ST-PINCH-001: צביטה לא מגדילה חלון, זום מצלמה/ג
   && adminHtml.includes('user-scalable=no') && adminHtml.includes('touch-action:pan-x pan-y'));
 
 
+// ── לחצן חזור של המכשיר (2026-12-29) ──
+console.log('\n[לחצן חזור]');
+check('ST-BACK-001: שומר־חזור באפליקציה ובדשבורד, popstate נתפס',
+  html.includes('_mpArmBackGuard') && adminHtml.includes('_mpArmBackGuard')
+  && html.includes("addEventListener('popstate'") && adminHtml.includes("addEventListener('popstate'"));
+check('ST-BACK-002: בשורש לחיצה כפולה כדי לצאת/לנעול',
+  html.includes('לחץ שוב כדי לצאת') && adminHtml.includes('לחץ שוב כדי לצאת')
+  && html.includes('now-_mpExitArmedAt<2000') && adminHtml.includes('now-_mpExitArmedAt<2000'));
+check('ST-BACK-003: חזור פנימי קודם — מסכים באפליקציה, לשוניות/פרטים בדשבורד',
+  html.includes('function _mpIsRootScreen()') && adminHtml.includes('function _admPushNav()')
+  && fs.existsSync(path.join(__dirname, 'simulation', 'core', 'back-navigation.core.spec.js')));
+
+
+check('ST-GUEST-001: אורח זכור חוזר לאירוע שלו ישר למצלמה',
+  html.includes('mp_guest_event') && html.includes('function rememberedGuestEvent()')
+  && html.includes('guestGoToCamera()'));
+check('ST-GUEST-002: כפתור מסך בית עם ניסוח רק קישור, לא הורדה',
+  html.includes('הוסף למסך הבית')
+  && html.includes('זה רק קישור על מסך הבית, לא מוריד אפליקציה')
+  && html.includes('beforeinstallprompt'));
+check('ST-GUEST-003: אירוע שהסתיים חסום לצילום ומוצג לאורח',
+  html.includes('function guestEventEnded()') && html.includes('האירוע הסתיים — הצילום סגור')
+  && fs.existsSync(path.join(__dirname, 'simulation', 'core', 'guest-remember.core.spec.js')));
+
+
 const total = passed + failed;
 console.log('\n' + '─'.repeat(44));
 console.log('תוצאה: ' + passed + '/' + total + ' בדיקות עברו');

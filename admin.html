@@ -558,15 +558,77 @@ function activateAdminSession(){
   return true;
 }
 let admCurrentView='list';
+let _admNavHist=[];
+let _admCurrentClientEmail='';
+let _admCurrentEventCode='';
+let _admRestoring=false;
 function _admSyncBackBtn(){
   const b=document.getElementById('adm-back-btn');
   if(b)b.style.display=(admCurrentView==='event'||admCurrentView==='client')?'flex':'none';
 }
+function _admPushNav(){
+  if(_admRestoring)return;
+  _admNavHist.push({tab:_admCurrentTab||'events',view:admCurrentView,
+    email:_admCurrentClientEmail,code:_admCurrentEventCode});
+  if(_admNavHist.length>50)_admNavHist.shift();
+}
 function admBack(){
+  const prev=_admNavHist.pop();
+  if(prev){
+    _admRestoring=true;
+    const done=function(){_admRestoring=false;};
+    if(prev.view==='event'&&prev.code){Promise.resolve(admShowEvent(prev.code)).then(done,done);}
+    else if(prev.view==='client'&&prev.email){admShowClient(prev.email);done();}
+    else{
+      // חזרה לרשימה מהנתונים שכבר נטענו — בלי טעינה מחדש
+      admCurrentView='list';_admSyncBackBtn();
+      document.querySelectorAll('.admin-tab').forEach(function(b,i){
+        b.classList.toggle('active',
+          ['events','clients','revenue','storage','alerts','reports','settings','links'][i]===prev.tab);
+      });
+      _admTabRender(prev.tab);done();
+    }
+    return true;
+  }
   if(admCurrentView==='event'||admCurrentView==='client'){
     admCurrentView='list';_admSyncBackBtn();_admTabRender(_admCurrentTab||'events');
+    return true;
   }
+  return false;
 }
+
+// ── לחצן חזור של המכשיר/דפדפן ─────────────────────────────
+// כמו באפליקציה: שומר־חזור בראש ה-history. חזור מחזיר לדף הקודם
+// בתוך לוח הבקרה; רק בשורש לחיצה ראשונה מזהירה ושנייה בתוך
+// 2 שניות יוצאת/נועלת לפי מנגנון הנעילה הקיים.
+let _mpExitArmedAt=0;
+function _mpArmBackGuard(){
+  try{history.pushState({mpBackGuard:1},'',window.location.href);}catch(e){}
+}
+function _mpHandleDeviceBack(){
+  _mpArmBackGuard();
+  const lockEl=document.getElementById('device-lock');
+  const lockVisible=!!(lockEl&&lockEl.style.display&&lockEl.style.display!=='none');
+  const dash=document.getElementById('adm-dash');
+  const dashVisible=!!(dash&&dash.style.display&&dash.style.display!=='none');
+  if(!lockVisible&&dashVisible&&admBack()){_mpExitArmedAt=0;return;}
+  const now=Date.now();
+  if(now-_mpExitArmedAt<2000){
+    _mpExitArmedAt=0;
+    if(!lockVisible&&dashVisible&&mpCurrentUser&&!mpCurrentUser.isAnonymous
+       &&typeof getBiometricLock==='function'&&getBiometricLock(mpCurrentUser.uid)){
+      lockDeviceNow();
+      toast('🔒 ננעל. בכניסה הבאה פותחים בטביעת אצבע.',5000);
+      return;
+    }
+    history.go(-2);
+    return;
+  }
+  _mpExitArmedAt=now;
+  toast('לחץ שוב כדי לצאת',2000);
+}
+window.addEventListener('popstate',function(){_mpHandleDeviceBack();});
+_mpArmBackGuard();
 function admBackOrLogout(){admBack();}
 function copyDashboardLink(){
   const url=window.location.href.split('?')[0];
@@ -963,6 +1025,7 @@ async function _admLoadData(force){
 function admRefresh(){_admData.loadedAt=0;admTab(_admCurrentTab,document.querySelector('.admin-tab.active'));}
 function admTab(t,btn){
   if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return Promise.resolve(false);}
+  if(btn&&btn.classList&&btn.classList.contains('admin-tab')&&t!==_admCurrentTab)_admPushNav();
   _admCurrentTab=t;admCurrentView='list';_admSyncBackBtn();
   document.querySelectorAll('.admin-tab').forEach(function(b){b.classList.remove('active');});
   if(btn)btn.classList.add('active');
@@ -1199,7 +1262,8 @@ function changeAdmPass(){
 }
 async function admShowEvent(code){
   if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
-  admCurrentView='event';_admSyncBackBtn();
+  if(!(admCurrentView==='event'&&_admCurrentEventCode===code))_admPushNav();
+  admCurrentView='event';_admCurrentEventCode=code;_admSyncBackBtn();
   let e=_admData.events.find(function(ev){return ev.code===code;})||DB.events.find(function(ev){return ev.code===code;});
   if(!e){toast('⚠ האירוע לא נמצא');return;}
   const body=document.getElementById('adm-body');
@@ -1302,7 +1366,8 @@ function enterEventAsAdmin(code){
 }
 function admShowClient(email){
   if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
-  admCurrentView='client';_admSyncBackBtn();
+  if(!(admCurrentView==='client'&&_admCurrentClientEmail===email))_admPushNav();
+  admCurrentView='client';_admCurrentClientEmail=email;_admSyncBackBtn();
   const u=_admData.users.find(function(x){return x.email===email;})||DB.users.find(function(x){return x.email===email;});
   if(!u){toast('⚠ הלקוח לא נמצא');return;}
   const owned=_admData.events.filter(function(e){return e.ownerId===u.uid;});
