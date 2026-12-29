@@ -280,7 +280,7 @@ check('ST-OWN-001: doRegister קורא Firebase createUserWithEmailAndPassword',
     const idx = html.indexOf('function doRegister()');
     const next = html.indexOf('\nfunction ', idx+1);
     const block = html.slice(idx, next);
-    return block.includes('createUserWithEmailAndPassword');
+    return block.includes('mpCreateUser(email,pass)');
   })());
 check('ST-OWN-002: doLogin קורא signInWithEmail (Firebase)',
   (()=>{
@@ -338,7 +338,7 @@ check('ST-SELF-003: doRegister קורא createUserWithEmailAndPassword',
     const idx = html.indexOf('function doRegister()');
     const next = html.indexOf('\nfunction ', idx+1);
     const block = html.slice(idx, next);
-    return block.includes('createUserWithEmailAndPassword');
+    return block.includes('mpCreateUser(email,pass)');
   })());
 check('ST-SELF-004: doRegister כותב ל-Firestore users/{uid}',
   (()=>{
@@ -1195,6 +1195,29 @@ check('ST-DASH-004: כפתור חזרה לא מת ברשימה',
   adminHtml.includes('id="adm-back-btn"') && adminHtml.includes('function _admSyncBackBtn()'));
 check('ST-DASH-005: סימולציית דשבורד ייעודית קיימת',
   fs.existsSync(path.join(__dirname, 'simulation', 'core', 'dashboard.core.spec.js')));
+
+
+// ── טביעת אצבע חובה + צביטה (2026-12-29) ──
+console.log('\n[טביעת אצבע חובה וצביטה]');
+check('ST-BIO-001: חיבור נשמר במכשיר (LOCAL) באפליקציה ובדשבורד לפני כניסה',
+  html.includes('firebase.auth.Auth.Persistence.LOCAL')
+  && adminHtml.includes('firebase.auth.Auth.Persistence.LOCAL')
+  && html.includes('mpPersistencePromise.then')
+  && adminHtml.includes('mpPersistencePromise.then'));
+check('ST-BIO-002: אורח אנונימי מחכה לשחזור ולא דורס בעלים',
+  html.includes('mpPersistencePromise.then(mpWaitAuthReady)')
+  && html.includes('if(auth.currentUser){mpCurrentUser=auth.currentUser;return auth.currentUser;}'));
+check('ST-BIO-003: יציאה עם טביעה פעילה נועלת ולא מוחקת חיבור',
+  html.includes('lockDeviceNow();\n    toast(\'🔒 ננעל.')
+  && adminHtml.includes('lockDeviceNow();\n    toast(\'🔒 ננעל.'));
+check('ST-BIO-004: נעילה מחדש במעבר לרקע, כפתור טביעה גם כשהחיבור פג',
+  html.includes('getAnyBiometricLock()') && adminHtml.includes('getAnyBiometricLock()')
+  && html.includes("document.visibilityState==='hidden'")
+  && adminHtml.includes("document.visibilityState==='hidden'"));
+check('ST-PINCH-001: צביטה לא מגדילה חלון, זום מצלמה/גלריה נשמר',
+  html.includes('touch-action:pan-x pan-y') && html.includes('.viewfinder{touch-action:none;}')
+  && html.includes('#lb-img-wrapper{') && html.includes('touch-action:none')
+  && adminHtml.includes('user-scalable=no') && adminHtml.includes('touch-action:pan-x pan-y'));
 
 
 const total = passed + failed;

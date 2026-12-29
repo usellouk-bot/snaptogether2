@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8"/>
-<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
 <meta name="robots" content="noindex,nofollow"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="MP Control"/>
@@ -27,7 +27,7 @@
   --glow2:0 0 12px rgba(0,255,136,0.35);
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
-html,body{height:100%;overflow:hidden;}
+html,body{height:100%;overflow:hidden;touch-action:pan-x pan-y;}
 body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-font-smoothing:antialiased;}
 .app{max-width:430px;margin:0 auto;height:100dvh;background:var(--black);position:relative;overflow:hidden;display:flex;flex-direction:column;}
 .screen{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;transition:opacity 0.22s ease,transform 0.22s ease;transform:translateX(30px);overflow:hidden;}
@@ -371,6 +371,22 @@ const FB_CONFIG={
 firebase.initializeApp(FB_CONFIG);
 const db=firebase.firestore();
 const auth=firebase.auth();
+// חובה טביעת אצבע בכניסה חוזרת: החיבור נשמר במכשיר (LOCAL),
+// וטביעת האצבע פותחת את המנעול שמעליו.
+let _mpAuthReadyResolve=null;
+const mpAuthReadyPromise=new Promise(function(resolve){_mpAuthReadyResolve=resolve;});
+const mpPersistencePromise=(function(){
+  try{
+    if(auth&&typeof auth.setPersistence==='function'&&firebase.auth&&firebase.auth.Auth&&firebase.auth.Auth.Persistence){
+      return auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function(){});
+    }
+  }catch(e){}
+  return Promise.resolve();
+})();
+function mpWaitAuthReady(){
+  if(mpAuthReady)return Promise.resolve(mpCurrentUser);
+  return mpAuthReadyPromise;
+}
 // ── XSS: escape מרכזי לכל נתון משתמש שמוכנס ל-innerHTML ──
 function esc(v){
   return String(v==null?'':v)
@@ -429,7 +445,7 @@ function toast(msg,dur=3000){
   clearTimeout(toastTimer);
   toastTimer=setTimeout(()=>t.classList.remove('show'),dur);
 }
-function signInWithEmail(email,password){return auth.signInWithEmailAndPassword(email,password);}
+function signInWithEmail(email,password){return mpPersistencePromise.then(function(){return auth.signInWithEmailAndPassword(email,password);});}
 function clearLocalAccountCache(){
   try{
     DB.events=[];DB.users=[];DB.currentUser=null;DB.notifications=[];
@@ -560,6 +576,7 @@ function copyDashboardLink(){
 }
 auth.onAuthStateChanged(function(user){
   mpCurrentUser=user;mpAuthReady=true;
+  if(_mpAuthReadyResolve){_mpAuthReadyResolve(user);_mpAuthReadyResolve=null;}
   if(!user||user.isAnonymous){
     clearAdminSession();clearLocalAccountCache();
     const login=document.getElementById('adm-login-view');if(login)login.style.display='flex';
@@ -614,6 +631,11 @@ function removeBiometricLock(uid){
   if(Object.keys(all.users).length)localStorage.setItem(BIOMETRIC_LOCK_KEY,JSON.stringify(all));
   else localStorage.removeItem(BIOMETRIC_LOCK_KEY);
 }
+function getAnyBiometricLock(){
+  const users=getBiometricLocks().users||{};
+  const ids=Object.keys(users);
+  return ids.length?users[ids[0]]:null;
+}
 function isDeviceLocked(){
   if(!mpCurrentUser||mpCurrentUser.isAnonymous)return false;
   if(!getBiometricLock(mpCurrentUser.uid))return false;
@@ -644,7 +666,7 @@ function refreshBiometricButtons(){
   const loginBtn=document.getElementById('btn-biometric-login');
   if(loginBtn)loginBtn.style.display=enrolledHere?'block':'none';
   const admBtn=document.getElementById('btn-biometric-admin');
-  if(admBtn)admBtn.style.display=enrolledHere?'block':'none';
+  if(admBtn)admBtn.style.display=(enrolledHere||getAnyBiometricLock())?'block':'none';
   const homeBtn=document.getElementById('btn-biometric');
   if(homeBtn)homeBtn.textContent=enrolledHere
     ?'👆 טביעת אצבע פעילה במכשיר הזה — לחץ לכיבוי'
@@ -711,9 +733,10 @@ function hideDeviceLock(){
 }
 async function unlockWithBiometric(opts){
   opts=opts||{};
-  const lock=getBiometricLock();
+  await mpPersistencePromise;await mpWaitAuthReady();
+  const lock=getBiometricLock()||getAnyBiometricLock();
   if(!lock){toast('⚠ טביעת אצבע עוד לא הופעלה במכשיר הזה');return false;}
-  if(!mpCurrentUser||mpCurrentUser.isAnonymous){
+  if(!mpCurrentUser||mpCurrentUser.isAnonymous||mpCurrentUser.uid!==lock.uid){
     showDeviceLock('החיבור לחשבון פג במכשיר הזה. צריך להיכנס פעם אחת עם סיסמה, ואז טביעת האצבע תחזור לעבוד.');
     return false;
   }
@@ -756,6 +779,19 @@ async function biometricFallbackToPassword(){
   try{await mpSignOut();}catch(e){}
   toast('היכנס עם סיסמה בדף הנפרד הזה.',5000);
 }
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='hidden'&&mpCurrentUser&&!mpCurrentUser.isAnonymous
+     &&getBiometricLock(mpCurrentUser.uid)&&_biometricUnlockedUid===mpCurrentUser.uid){
+    _biometricUnlockedUid=null;
+    const body=document.getElementById('adm-body');if(body)body.innerHTML='';
+    const dash=document.getElementById('adm-dash');if(dash)dash.style.display='none';
+  }
+});
+document.addEventListener('gesturestart',function(e){e.preventDefault();},{passive:false});
+document.addEventListener('gesturechange',function(e){e.preventDefault();},{passive:false});
+document.addEventListener('touchmove',function(e){
+  if(e.touches.length>=2&&!(e.target&&e.target.closest&&e.target.closest('#lb-img-wrapper')))e.preventDefault();
+},{passive:false});
 function maybeShowDeviceLock(){
   if(!isDeviceLocked())return false;
   const body=document.getElementById('adm-body');if(body)body.innerHTML='';
@@ -1323,6 +1359,12 @@ function admExportEvent(code){
   downloadCSV(rows,'event_'+code+'.csv');
 }
 async function admLogout(){
+  // טביעת אצבע פעילה: יציאה = נעילה, לא מחיקת חיבור.
+  if(mpCurrentUser&&!mpCurrentUser.isAnonymous&&typeof getBiometricLock==='function'&&getBiometricLock(mpCurrentUser.uid)){
+    lockDeviceNow();
+    toast('🔒 ננעל. בכניסה הבאה פותחים בטביעת אצבע.',5000);
+    return;
+  }
   clearAdminSession();
   _admData={events:[],users:[],photoCounts:{},loadedAt:0,error:''};
   const body=document.getElementById('adm-body');if(body)body.innerHTML='';

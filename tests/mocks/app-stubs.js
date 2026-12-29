@@ -82,12 +82,13 @@ window.__store={};window.__queries=[];
     updateProfile:function(){return Promise.resolve();},reauthenticateWithCredential:function(){return Promise.resolve();},
     updatePassword:function(){return Promise.resolve();}};}
   var a={currentUser:null,languageCode:null,
+    setPersistence:function(mode){window.__authCalls.push(['persistence',mode]);return Promise.resolve();},
     onAuthStateChanged:function(cb){setTimeout(function(){cb(a.currentUser);},0);},
-    signInAnonymously:function(){var u={uid:'sim-anon',isAnonymous:true};a.currentUser=u;return Promise.resolve({user:u});},
+    signInAnonymously:function(){window.__authCalls.push(['anon']);var u={uid:'sim-anon',isAnonymous:true};a.currentUser=u;return Promise.resolve({user:u});},
     signInWithEmailAndPassword:function(e){var u=user(e);a.currentUser=u;return Promise.resolve({user:u});},
     createUserWithEmailAndPassword:function(e){var u=user(e);a.currentUser=u;return Promise.resolve({user:u});},
     sendPasswordResetEmail:function(e){window.__authCalls.push(['reset',e]);return Promise.resolve();},
-    signOut:function(){a.currentUser=null;return Promise.resolve();}};
+    signOut:function(){window.__authCalls.push(['signOut']);a.currentUser=null;return Promise.resolve();}};
   window.firebase={initializeApp:function(){return{};},firestore:function(){return{collection:makeCollection,collectionGroup:function(n){return makeCollection(n,true);},
     runTransaction:function(fn){
       var tx={get:function(ref){return ref.get();},
@@ -101,6 +102,7 @@ window.__store={};window.__queries=[];
           window.__photosDocs=window.__photosDocs.filter(function(p){return p.id!==r._id;});});
         return Promise.resolve();}};}};},auth:function(){return a;}};
   window.firebase.auth.EmailAuthProvider={credential:function(){return{};}};
+  window.firebase.auth.Auth={Persistence:{LOCAL:'local',SESSION:'session',NONE:'none'}};
   window.firebase.firestore.FieldValue={serverTimestamp:function(){return Date.now();},increment:function(n){return n;},
     arrayUnion:function(x){return x;},delete:function(){return null;}};
 })();

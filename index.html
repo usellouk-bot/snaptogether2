@@ -42,6 +42,22 @@ const BUILD_DATE='2026-06';
 // ── Auth State ──
 let mpCurrentUser=null; // Firebase Auth user (null until resolved)
 let mpAuthReady=false;
+// חובה טביעת אצבע בכניסה חוזרת: החיבור חייב להישמר במכשיר (LOCAL),
+// וטביעת האצבע פותחת את המנעול שמעליו. בלי זה, סגירת חלון מוחקת חיבור.
+let _mpAuthReadyResolve=null;
+const mpAuthReadyPromise=new Promise(function(resolve){_mpAuthReadyResolve=resolve;});
+const mpPersistencePromise=(function(){
+  try{
+    if(auth&&typeof auth.setPersistence==='function'&&firebase.auth&&firebase.auth.Auth&&firebase.auth.Auth.Persistence){
+      return auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL).catch(function(){});
+    }
+  }catch(e){}
+  return Promise.resolve();
+})();
+function mpWaitAuthReady(){
+  if(mpAuthReady)return Promise.resolve(mpCurrentUser);
+  return mpAuthReadyPromise;
+}
 
 // ── XSS: escape מרכזי לכל נתון משתמש שמוכנס ל-innerHTML ──
 function esc(v){
@@ -85,6 +101,7 @@ function safeMediaUrl(u){
 auth.onAuthStateChanged(function(user){
   mpCurrentUser=user;
   mpAuthReady=true;
+  if(_mpAuthReadyResolve){_mpAuthReadyResolve(user);_mpAuthReadyResolve=null;}
   if(user){
     localStorage.setItem('mp_firebase_uid', user.uid);
     if(user.isAnonymous){
@@ -100,24 +117,31 @@ auth.onAuthStateChanged(function(user){
   },0);
 });
 
-// Anonymous sign-in לאורחים — נקרא כשנכנסים עם קוד
+// Anonymous sign-in לאורחים — נקרא כשנכנסים עם קוד.
+// חובה לחכות לשחזור החיבור השמור: כניסה אנונימית מוקדמת דורסת חיבור
+// בעלים שמור במכשיר, ואז טביעת האצבע לא מזהה אותו יותר.
 function ensureGuestAuth(){
-  return new Promise(function(resolve){
-    // אם כבר מחובר — החזר מיד
-    if(auth.currentUser){resolve(auth.currentUser);return;}
-    // נסה לשחזר anonymous session מ-localStorage
-    auth.signInAnonymously()
-      .then(function(result){resolve(result.user);})
+  return mpPersistencePromise.then(mpWaitAuthReady).then(function(){
+    if(auth.currentUser){mpCurrentUser=auth.currentUser;return auth.currentUser;}
+    if(mpCurrentUser&&!mpCurrentUser.isAnonymous)return mpCurrentUser;
+    return auth.signInAnonymously()
+      .then(function(result){
+        if(!mpCurrentUser||mpCurrentUser.isAnonymous)mpCurrentUser=result.user;
+        return result.user;
+      })
       .catch(function(err){
         console.warn('Anonymous auth failed:', err.message);
-        resolve(null); // fallback — ממשיך גם בלי Auth
+        return null; // fallback — ממשיך גם בלי Auth
       });
   });
 }
 
 // Email/Password sign-in לבעל אירוע
 function signInWithEmail(email, password){
-  return auth.signInWithEmailAndPassword(email, password);
+  return mpPersistencePromise.then(function(){return auth.signInWithEmailAndPassword(email, password);});
+}
+function mpCreateUser(email,password){
+  return mpPersistencePromise.then(function(){return auth.createUserWithEmailAndPassword(email,password);});
 }
 
 // Sign out — מנקה גם מטמון חשבון מקומי כדי שמשתמש הבא במכשיר לא יראה אירועים של הקודם.
@@ -145,6 +169,13 @@ function mpSignOut(){
   });
 }
 async function doSignOut(){
+  // טביעת אצבע פעילה: יציאה = נעילה, לא מחיקת חיבור. אחרת אין מה לפתוח בטביעה.
+  // התנתקות מלאה נשארת במסך הנעילה דרך "כניסה עם סיסמה במקום".
+  if(mpCurrentUser&&!mpCurrentUser.isAnonymous&&typeof getBiometricLock==='function'&&getBiometricLock(mpCurrentUser.uid)){
+    lockDeviceNow();
+    toast('🔒 ננעל. בכניסה הבאה פותחים בטביעת אצבע.',5000);
+    return;
+  }
   if(!confirm('לצאת מהחשבון במכשיר הזה?\nתמונות שממתינות להעלאה יישארו בתור.'))return;
   try{await mpSignOut();toast('✓ יצאת מהחשבון');home();}
   catch(e){toast('⚠ היציאה נכשלה — נסה שוב');}
@@ -193,6 +224,11 @@ function removeBiometricLock(uid){
   if(Object.keys(all.users).length)localStorage.setItem(BIOMETRIC_LOCK_KEY,JSON.stringify(all));
   else localStorage.removeItem(BIOMETRIC_LOCK_KEY);
 }
+function getAnyBiometricLock(){
+  const users=getBiometricLocks().users||{};
+  const ids=Object.keys(users);
+  return ids.length?users[ids[0]]:null;
+}
 function isDeviceLocked(){
   if(!mpCurrentUser||mpCurrentUser.isAnonymous)return false;
   if(!getBiometricLock(mpCurrentUser.uid))return false;
@@ -221,11 +257,14 @@ function refreshBiometricButtons(){
   const hasSession=!!(mpCurrentUser&&!mpCurrentUser.isAnonymous);
   const enrolledHere=!!(lock&&hasSession);
   const loginBtn=document.getElementById('btn-biometric-login');
-  if(loginBtn)loginBtn.style.display=enrolledHere?'block':'none';
+  // הכפתור מוצג גם אם החיבור פג אבל טביעה הופעלה כאן — לחיצה תסביר שצריך סיסמה פעם אחת.
+  if(loginBtn)loginBtn.style.display=(enrolledHere||getAnyBiometricLock())?'block':'none';
   const homeBtn=document.getElementById('btn-biometric');
   if(homeBtn)homeBtn.textContent=enrolledHere
     ?'👆 טביעת אצבע פעילה במכשיר הזה — לחץ לכיבוי'
     :'👆 הפעל כניסה בטביעת אצבע במכשיר הזה';
+  const signOutBtn=document.getElementById('btn-signout');
+  if(signOutBtn)signOutBtn.textContent=enrolledHere?'🔒 נעילה ויציאה — פתיחה בטביעת אצבע':'יציאה מהחשבון';
   return enrolledHere;
 }
 async function enrollBiometricLock(){
@@ -287,9 +326,10 @@ function hideDeviceLock(){
 }
 async function unlockWithBiometric(opts){
   opts=opts||{};
-  const lock=getBiometricLock();
+  await mpPersistencePromise;await mpWaitAuthReady();
+  const lock=getBiometricLock()||getAnyBiometricLock();
   if(!lock){toast('⚠ טביעת אצבע עוד לא הופעלה במכשיר הזה');return false;}
-  if(!mpCurrentUser||mpCurrentUser.isAnonymous){
+  if(!mpCurrentUser||mpCurrentUser.isAnonymous||mpCurrentUser.uid!==lock.uid){
     showDeviceLock('החיבור לחשבון פג במכשיר הזה. צריך להיכנס פעם אחת עם סיסמה, ואז טביעת האצבע תחזור לעבוד.');
     return false;
   }
@@ -337,6 +377,13 @@ async function biometricFallbackToPassword(){
   nav('login');
   toast('היכנס עם סיסמה. אם שכחת, לחץ ״שכחתי סיסמה״.',5000);
 }
+document.addEventListener('visibilitychange',function(){
+  if(document.visibilityState==='hidden'&&mpCurrentUser&&!mpCurrentUser.isAnonymous
+     &&getBiometricLock(mpCurrentUser.uid)&&_biometricUnlockedUid===mpCurrentUser.uid){
+    _biometricUnlockedUid=null;
+    const homeEvents=document.getElementById('home-saved-events');if(homeEvents)homeEvents.innerHTML='';
+  }
+});
 function maybeShowDeviceLock(){
   // קישור אורח/הקרנה/הזמנת מנהל לא נחסם במנעול הבעלים — האירוע חי.
   if(!isDeviceLocked())return false;
@@ -659,7 +706,9 @@ function buildProjRotation(photos){
   --glow2:0 0 12px rgba(0,255,136,0.35);
 }
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
-html,body{height:100%;overflow:hidden;}
+html,body{height:100%;overflow:hidden;touch-action:pan-x pan-y;}
+/* צביטה מחוץ למצלמה/גלריה לא מגדילה את החלון; במצלמה ובתמונה מוגדלת יש טיפול נפרד */
+.viewfinder{touch-action:none;}
 body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-font-smoothing:antialiased;}
 .app{max-width:430px;margin:0 auto;height:100dvh;background:var(--black);position:relative;overflow:hidden;display:flex;flex-direction:column;}
 .screen{position:absolute;inset:0;display:flex;flex-direction:column;opacity:0;pointer-events:none;transition:opacity 0.22s ease,transform 0.22s ease;transform:translateX(30px);overflow:hidden;}
@@ -2038,7 +2087,7 @@ function doRegister(){
   err.style.display='none';
   const btn=document.querySelector('#s-register .btn-primary');
   if(btn){btn.disabled=true;btn.textContent='⏳ יוצר חשבון...';}
-  auth.createUserWithEmailAndPassword(email,pass)
+  mpCreateUser(email,pass)
     .then(function(result){
       const fbUser=result.user;
       const now=new Date().toISOString();
@@ -6950,7 +6999,7 @@ function doManagerRegister(){
     errEl.textContent='⚠ מלא שם, אימייל וסיסמה של לפחות 6 תווים';errEl.style.display='flex';return;
   }
   errEl.style.display='none';
-  return auth.createUserWithEmailAndPassword(email,pass).then(function(result){
+  return mpCreateUser(email,pass).then(function(result){
     mpCurrentUser=result.user;
     _biometricUnlockedUid=result.user.uid;
     document.getElementById('mgr-pass').value='';
