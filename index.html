@@ -5435,9 +5435,14 @@ window.addEventListener('beforeinstallprompt',function(e){
 });
 function rememberGuestEvent(){
   if(!S.isGuest||!S.ev||!S.ev.code)return;
-  try{localStorage.setItem('mp_guest_event',JSON.stringify({
-    code:S.ev.code,name:S.ev.name||'',guestName:S.guestName||'',
-    guestPhone:S.guestPhone||'',savedAt:Date.now()}));}catch(e){}
+  // לא דורסים זיכרון תקין של אירוע קודם ברישום בלי שם —
+  // פתיחת קישור לאירוע אחר לא מוחקת את החזרה הישירה לאירוע הקודם.
+  const prev=rememberedGuestEvent();
+  if(S.guestName||!prev){
+    try{localStorage.setItem('mp_guest_event',JSON.stringify({
+      code:S.ev.code,name:S.ev.name||'',guestName:S.guestName||'',
+      guestPhone:S.guestPhone||'',savedAt:Date.now()}));}catch(e){}
+  }
   _mpGuestEventUrl(S.ev.code);
   _mpUpdateGuestManifest(S.ev.code,S.ev.name||'Momenpix');
 }
@@ -5534,7 +5539,14 @@ function renderWlc(){
   if(regCard&&ended)regCard.style.display='none';
   const installCard=document.getElementById('wlc-install-card');
   if(installCard)installCard.style.display=(S.isGuest&&!ended)?'':'none';
-  if(S.isGuest&&!ended)rememberGuestEvent();
+  // מסך פתיחה לאירוע חדש לא דורס את זיכרון האירוע הקודם:
+  // זוכרים רק כשזה אותו אירוע, או כשהאורח באמת מתחיל לצלם / מוסיף סמל.
+  // הכתובת והסמל כן מתעדכנים לאירוע הנוכחי, כדי שהוספה ידנית תתפוס אותו.
+  if(S.isGuest&&!ended){
+    const _rem=rememberedGuestEvent();
+    if(_rem&&_rem.code===S.ev.code)rememberGuestEvent();
+    else{_mpGuestEventUrl(S.ev.code);_mpUpdateGuestManifest(S.ev.code,S.ev.name||'Momenpix');}
+  }
   // בעל אירוע / מנהל — דלג על רישום
   if(canOperateEvent()){
     const card=document.getElementById('wlc-register-card');
