@@ -175,7 +175,7 @@ describe('Photos — Create', () => {
       uploaderUid: GUEST_UID, uploaderName:'Guest', url:'https://res.cloudinary.com/sim/image/upload/p.jpg', capturedAt:new Date().toISOString()
     })));
   test('❌ guest cannot spoof uploaderUid',
-    () => assertFails(photo(guest(),'p2').set({ uploaderUid: OWNER_UID, url:'https://res.cloudinary.com/sim/image/upload/p.jpg' })));
+    () => assertFails(photo(guest(),'p2').set({ uploaderUid: OWNER_UID, uploaderName:'Guest', url:'https://res.cloudinary.com/sim/image/upload/p.jpg' })));
 });
 
 describe('Photos — Delete', () => {
@@ -453,10 +453,10 @@ describe('SEC — Photos read/list', () => {
 describe('SEC — Photos create/update/delete', () => {
   test('❌ guest cannot create photo with non-https url',
     () => assertFails(photo(guest(),'p-http').set({
-      uploaderUid: GUEST_UID, url:'http://x.com/p.jpg', type:'image' })));
+      uploaderUid: GUEST_UID, uploaderName:'Guest', url:'http://x.com/p.jpg', type:'image' })));
   test('❌ guest cannot create photo with extra fields',
     () => assertFails(photo(guest(),'p-extra').set({
-      uploaderUid: GUEST_UID, url:'https://res.cloudinary.com/sim/image/upload/p.jpg', type:'image', role:'admin' })));
+      uploaderUid: GUEST_UID, uploaderName:'Guest', url:'https://res.cloudinary.com/sim/image/upload/p.jpg', type:'image', role:'admin' })));
   test('❌ guest cannot update photo url (own photo)',
     () => assertFails(photo(guest()).update({ url:'https://evil.com/x.jpg' })));
   test('✅ uploader can update curator_p0 only',
@@ -551,7 +551,7 @@ describe('REL — captureId + idempotent re-register + hide/unhide', () => {
       uploadedAt: Date.now() })));
   test('❌ guest cannot create photo with oversized captureId', () =>
     assertFails(photo(guest(), 'p-cap2').set({
-      uploaderUid: GUEST_UID, url: 'https://res.cloudinary.com/sim/image/upload/c.jpg', type: 'image',
+      uploaderUid: GUEST_UID, uploaderName: 'Guest', url: 'https://res.cloudinary.com/sim/image/upload/c.jpg', type: 'image',
       captureId: 'x'.repeat(200) })));
   test('✅ uploader re-register adds captureId to legacy doc only', () =>
     assertSucceeds(photo(guest()).update({
@@ -652,11 +652,11 @@ describe('FIX 2026-12-23 — disabled admin, manager home, chat, upload window',
         originalEndMs: Date.now() + 7 * 86400000 + 3600000 });
     });
     await assertFails(photo(guest(), 'p-early').set({
-      uploaderUid: GUEST_UID,
+      uploaderUid: GUEST_UID, uploaderName: 'Guest',
       url: 'https://res.cloudinary.com/sim/image/upload/early.jpg', type: 'image',
       uploadedAt: Date.now(), uploadedAtMs: Date.now() }));
     await assertSucceeds(photo(owner(), 'p-owner-early').set({
-      uploaderUid: OWNER_UID,
+      uploaderUid: OWNER_UID, uploaderName: 'Owner',
       url: 'https://res.cloudinary.com/sim/image/upload/owner.jpg', type: 'image',
       uploadedAt: Date.now(), uploadedAtMs: Date.now() }));
   });
