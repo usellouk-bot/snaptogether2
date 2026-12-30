@@ -485,11 +485,12 @@ check('ST-VER-001: APP_VERSION constant קיימת',
 check('ST-VER-002: BUILD_DATE constant קיימת',
   () => html.includes("const BUILD_DATE='2026-06'"));
 
-check('ST-R-01: startPhotographing לא דורש phone — if(!name) בלבד',
+check('ST-R-01: startPhotographing דורש שם וטלפון תקין לאורח',
   () => {
-    const idx = html.indexOf('function startPhotographing()');
-    const block = html.slice(idx, idx + 600);
-    return block.includes("if(!name)") && !block.includes("if(!name||!phone)");
+    const idx = html.indexOf('async function startPhotographing()');
+    const block = html.slice(idx, idx + 2600);
+    return block.includes("if(!name)") && block.includes('validGuestPhone(phone)')
+      && block.includes('claimGuestPass(name,phone)');
   });
 
 check('ST-R-02: saveEditEvent לא מכיל DB.notifications.push',
@@ -1254,6 +1255,70 @@ check('ST-GUEST-003: אירוע שהסתיים חסום לצילום ומוצג 
   html.includes('function guestEventEnded()') && html.includes('האירוע הסתיים — הצילום סגור')
   && fs.existsSync(path.join(__dirname, 'simulation', 'core', 'guest-remember.core.spec.js')));
 
+
+
+// ── טלפון חד־ערכי + ייצוא 30 יום (2026-12-30) ──
+console.log('\n[טלפון חד־ערכי וייצוא]');
+check('ST-GUEST-004: טלפון חובה, מנורמל ונקשר לאירוע ולמכשיר',
+  html.includes('טלפון נייד *') && html.includes('function normalizeGuestPhone(')
+  && html.includes('async function claimGuestPass(')
+  && html.includes("collection('guestPhones')") && html.includes("collection('guestUids')")
+  && html.includes('phone_taken') && html.includes('phone_locked_device'));
+check('ST-GUEST-005: שם חובה ומופיע בהקרנה ליד התמונה',
+  html.includes('השם מופיע בהקרנה ליד התמונות שצילמת')
+  && html.includes('Photographer Attribution'));
+check('ST-GUEST-006: בעלים מאפס קישור טלפון של אורח שהחליף מכשיר',
+  html.includes('async function resetGuestPhoneBinding(')
+  && html.includes('guest-reset-phone'));
+check('ST-EXPORT-001: פיילוט בענן בעלים בלי הגבלת זמן, בתשלום 30 יום',
+  html.includes('function exportWindowState(')
+  && html.includes('30*24*60*60*1000')
+  && html.includes('אין הגבלת זמן להורדת הגלריה')
+  && html.includes('30 יום ממועד האירוע'));
+check('ST-EXPORT-002: יעד ייצוא — ענן לבחירה או אחסון נייד, בלי הבטחת חיבור ישיר',
+  html.includes('const DL_DESTS=') && html.includes('אחסון נייד / מחשב')
+  && html.includes('אין חיבור ישיר לענן שלך מתוך האפליקציה'));
+check('ST-EXPORT-003: לחיץ אישור הורדה מלאה עם אזהרת מחיקה מהענן',
+  html.includes('async function ackExportDownload(')
+  && html.includes('אישור: הורדתי את הגלריה במלואה')
+  && html.includes('הגלריה תימחק מהענן של Momenpix')
+  && html.includes('exportAckAt'));
+check('ST-EXPORT-004: חוקי שרת — אישור אורח, תמונה רק עם אישור, שדות ייצוא',
+  rules.includes('match /guestPhones/{phoneKey}')
+  && rules.includes('match /guestUids/{uid}')
+  && rules.includes('hasGuestPass(eventCode)')
+  && rules.includes("'exportAckAt'"));
+
+check('ST-GUEST-007: רשימת מוזמנים — רק מספר מאושר נכנס, בעלים ומנהל מנהלים בלייב',
+  html.includes('id="s-guests"') && html.includes("collection('approvedGuests')")
+  && html.includes('async function addApprovedGuest(')
+  && html.includes('async function removeApprovedGuest(')
+  && html.includes('async function resetApprovedGuestBinding(')
+  && html.includes('not_approved')
+  && html.includes('לא נמצא ברשימת המוזמנים המורשים')
+  && html.includes('async function checkGuestStillApproved(')
+  && rules.includes('match /approvedGuests/{phoneKey}')
+  && rules.includes("approvedGuests/$(phoneKey)")
+  && rules.includes('isActiveManager(eventCode) || isAdmin()'));
+
+check('ST-MGR-001: תקרה של שני מנהלי אירוע באפליקציה ובחוקי השרת',
+  html.includes('const MAX_EVENT_MANAGERS=2')
+  && html.includes('async function ensureManagerInviteAllowed()')
+  && html.includes("throw new Error('manager_limit')")
+  && html.includes('כבר יש שני מנהלי אירוע פעילים')
+  && rules.includes('function counterIncremented(eventCode)')
+  && rules.includes('function counterDecremented(eventCode, uid)')
+  && rules.includes('managerCountBefore(eventCode) < 2'));
+check('ST-MGR-002: ביטול מנהל מפנה מקום באותה טרנזקציה, גם מהדשבורד',
+  html.includes('lastRevokedManagerUid:uid')
+  && adminHtml.includes('lastRevokedManagerUid:uid'));
+check('ST-LIVE-001: מצב הקרנה במכשיר חדש משוחזר מהשרת לפני לחיצה',
+  html.includes('async function syncLiveStateFromServer()')
+  && html.includes('function applyLiveUi()')
+  && html.includes('await syncLiveStateFromServer();'));
+check('ST-MGR-003: כפתור אישור מנהל מופעל מחדש אחרי תביעה ובכניסה למסך',
+  html.includes('כפתור האישור תמיד מתחיל לחיץ בכניסה למסך')
+  && html.includes('תמיד מחזירים את הכפתור למצב לחיץ'));
 
 const total = passed + failed;
 console.log('\n' + '─'.repeat(44));

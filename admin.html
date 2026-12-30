@@ -1347,7 +1347,18 @@ async function admRevokeManager(code,uid){
   if(!isAdminSession()){toast('⚠ נדרשת כניסת מנהל מערכת מאומתת');return;}
   if(!confirm('לבטל את הרשאת מנהל האירוע?'))return;
   try{
-    await db.collection('events').doc(code).collection('managers').doc(uid).update({active:false,revokedAt:new Date().toISOString()});
+    var evRef=db.collection('events').doc(code);
+    var mgrRef=evRef.collection('managers').doc(uid);
+    await db.runTransaction(async function(tx){
+      var mgrSnap=await tx.get(mgrRef);
+      var evSnap=await tx.get(evRef);
+      if(!mgrSnap.exists||mgrSnap.data().active!==true)return;
+      tx.update(mgrRef,{active:false,revokedAt:new Date().toISOString()});
+      var count=evSnap.exists?evSnap.data().activeManagerCount:null;
+      if(typeof count==='number'&&count>0){
+        tx.update(evRef,{activeManagerCount:count-1,lastRevokedManagerUid:uid});
+      }
+    });
     toast('✓ הרשאת המנהל בוטלה');
     admShowEvent(code);
   }catch(e){toast('⚠ ביטול ההרשאה נכשל');}

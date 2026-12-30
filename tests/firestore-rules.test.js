@@ -18,7 +18,7 @@ const {
 const { readFileSync } = require('fs');
 const { resolve } = require('path');
 
-const PROJECT_ID   = 'momenpix-rules-test';
+const PROJECT_ID   = process.env.RULES_PROJECT_ID || 'momenpix-rules-test';
 const RULES_PATH   = resolve(__dirname, '../firestore.rules');
 const OWNER_UID    = 'owner-uid-123';
 const OTHER_UID    = 'other-uid-456';
@@ -54,6 +54,7 @@ beforeEach(async () => {
       ownerId: OWNER_UID, date: '2026-06-14',
       startTime: '10:00', endTime: '23:00',
       cameras: 5, storageGB: 5, projectionActive: false,
+      activeManagerCount: 1, // מנהל פעיל אחד seeded למטה; תקרה שניים
     });
     // Seed admin-by-document (console-created in production)
     await db.collection('admins').doc(ADMIN_DOC_UID).set({ active: true });
@@ -65,6 +66,24 @@ beforeEach(async () => {
         assignedBy: OWNER_UID, claimedAt: new Date().toISOString(),
         inviteCode: 'MGR-TESTCODE', eventCode: 'STTEST1'
       });
+    // Seed approved guest list entry for the seeded guest phone key
+    await db.collection('events').doc('STTEST1')
+      .collection('approvedGuests').doc('ph_seed').set({
+        eventCode: 'STTEST1', label: 'Guest', phoneLast4: '1111',
+        addedBy: OWNER_UID, addedByRole: 'owner', createdAtMs: Date.now() });
+    await db.collection('events').doc('STTEST1')
+      .collection('approvedGuests').doc('ph_new1').set({
+        eventCode: 'STTEST1', label: 'New', phoneLast4: '2222',
+        addedBy: MANAGER_UID, addedByRole: 'manager', createdAtMs: Date.now() });
+    // Seed guest pass (שם + טלפון חד־ערכי) for the seeded guest
+    await db.collection('events').doc('STTEST1')
+      .collection('guestPhones').doc('ph_seed').set({
+        uid: GUEST_UID, name: 'Guest', eventCode: 'STTEST1',
+        createdAtMs: Date.now(), lastSeenAtMs: Date.now() });
+    await db.collection('events').doc('STTEST1')
+      .collection('guestUids').doc(GUEST_UID).set({
+        uid: GUEST_UID, name: 'Guest', eventCode: 'STTEST1', phoneKey: 'ph_seed',
+        createdAtMs: Date.now(), lastSeenAtMs: Date.now() });
     // Seed a photo
     await db.collection('events').doc('STTEST1')
       .collection('photos').doc('photo-seed').set({
@@ -153,7 +172,7 @@ describe('Events — Update', () => {
 describe('Photos — Create', () => {
   test('✅ anonymous guest creates photo with matching uploaderUid',
     () => assertSucceeds(photo(guest(),'p1').set({
-      uploaderUid: GUEST_UID, url:'https://res.cloudinary.com/sim/image/upload/p.jpg', capturedAt:new Date().toISOString()
+      uploaderUid: GUEST_UID, uploaderName:'Guest', url:'https://res.cloudinary.com/sim/image/upload/p.jpg', capturedAt:new Date().toISOString()
     })));
   test('❌ guest cannot spoof uploaderUid',
     () => assertFails(photo(guest(),'p2').set({ uploaderUid: OWNER_UID, url:'https://res.cloudinary.com/sim/image/upload/p.jpg' })));
@@ -258,8 +277,17 @@ describe('RU-MGR-008 — Manager cannot delete photos', () => {
 });
 
 describe('RU-MGR-009 — Owner can revoke Manager', () => {
-  test('✅ owner can set manager active=false',
-    () => assertSucceeds(mgr(owner(), MANAGER_UID).update({ active:false })));
+  test('✅ owner revokes manager and frees a slot in one transaction', async () => {
+    const db = owner().firestore();
+    const evRef = db.collection('events').doc('STTEST1');
+    const mgrRef = evRef.collection('managers').doc(MANAGER_UID);
+    await assertSucceeds(db.runTransaction(async (tx) => {
+      tx.update(mgrRef, { active:false, revokedAt:new Date().toISOString() });
+      tx.update(evRef, { activeManagerCount:0, lastRevokedManagerUid:MANAGER_UID });
+    }));
+  });
+  test('❌ owner cannot revoke active manager without freeing the slot',
+    () => assertFails(mgr(owner(), MANAGER_UID).update({ active:false })));
   test('❌ manager cannot revoke themselves',
     () => assertFails(mgr(manager(), MANAGER_UID).update({ active:false })));
 });
@@ -481,6 +509,7 @@ describe('SEC — Invites list + manager claim transaction', () => {
       tx.set(managerRef, { uid:MANAGER2_UID, email:'m2@test.com', name:'M2',
         active:true, assignedBy:OWNER_UID,
         claimedAt:new Date().toISOString(), inviteCode:'MGR-CLAIMME', eventCode:'STTEST1' });
+      tx.update(db.collection('events').doc('STTEST1'), { activeManagerCount:2 });
     }));
   });
   test('❌ user cannot create manager record without a claimed invite',
@@ -518,7 +547,7 @@ describe('REL — captureId + idempotent re-register + hide/unhide', () => {
   test('✅ guest creates photo with captureId', () =>
     assertSucceeds(photo(guest(), 'p-cap').set({
       uploaderUid: GUEST_UID, url: 'https://res.cloudinary.com/sim/image/upload/c.jpg', cloudUrl: 'https://res.cloudinary.com/sim/image/upload/c.jpg',
-      type: 'image', captureId: 'cap_abc_123', capturedAt: new Date().toISOString(),
+      type: 'image', uploaderName: 'Guest', captureId: 'cap_abc_123', capturedAt: new Date().toISOString(),
       uploadedAt: Date.now() })));
   test('❌ guest cannot create photo with oversized captureId', () =>
     assertFails(photo(guest(), 'p-cap2').set({
@@ -562,6 +591,7 @@ describe('REL — captureId + idempotent re-register + hide/unhide', () => {
       tx.set(managerRef, { uid: MANAGER2_UID, email: 'm2@test.com', name: 'M2',
         active: true, assignedBy: OWNER_UID,
         claimedAt: new Date().toISOString(), inviteCode: 'MGR-CLAIMME', eventCode: 'STTEST1' });
+      tx.update(db1.collection('events').doc('STTEST1'), { activeManagerCount: 2 });
     }));
     // משתמש אחר מנסה שוב באותה טרנזקציה — חייב להידחות
     const db2 = other().firestore();
@@ -642,5 +672,135 @@ describe('FIX 2026-12-23 — disabled admin, manager home, chat, upload window',
       startMs: start + 3600000, endMs: start + 5 * 3600000 }));
     await assertFails(ev(manager()).update({
       startMs: start + 3 * 3600000, endMs: start + 7 * 3600000 }));
+  });
+});
+
+
+describe('SEC — Guest pass: phone unique per event (2026-12-30)', () => {
+  const evDoc = (ctx) => ctx.firestore().collection('events').doc('STTEST1');
+  const claim = (ctx, uid, phoneKey) => {
+    const db = ctx.firestore();
+    const phoneRef = evDoc(ctx).collection('guestPhones').doc(phoneKey);
+    const uidRef = evDoc(ctx).collection('guestUids').doc(uid);
+    const now = Date.now();
+    return db.runTransaction(async (tx) => {
+      tx.set(phoneRef, { uid, name: 'אורח', eventCode: 'STTEST1', createdAtMs: now, lastSeenAtMs: now });
+      tx.set(uidRef, { uid, name: 'אורח', eventCode: 'STTEST1', phoneKey, createdAtMs: now, lastSeenAtMs: now });
+    });
+  };
+  test('✅ guest claims own phone pass in one transaction',
+    () => assertSucceeds(claim(anon(), ANON_UID, 'ph_new1')));
+  test('❌ another device cannot claim the same phone key',
+    () => assertFails(claim(other(), OTHER_UID, 'ph_seed')));
+  test('❌ same device cannot switch to a different phone key',
+    () => assertFails(claim(guest(), GUEST_UID, 'ph_other')));
+  test('❌ guest cannot list guest passes',
+    () => assertFails(evDoc(guest()).collection('guestPhones').get()));
+  test('❌ guest cannot read another guest pass',
+    () => assertFails(evDoc(other()).collection('guestPhones').doc('ph_seed').get()));
+  test('✅ owner lists and resets guest pass',
+    async () => {
+      await assertSucceeds(evDoc(owner()).collection('guestPhones').get());
+      await assertSucceeds(evDoc(owner()).collection('guestPhones').doc('ph_seed').delete());
+      await assertSucceeds(evDoc(owner()).collection('guestUids').doc(GUEST_UID).delete());
+    });
+  test('❌ guest without pass cannot create photo',
+    () => assertFails(photo(other(), 'p-nopass').set({
+      uploaderUid: OTHER_UID, uploaderName: 'Other',
+      url: 'https://res.cloudinary.com/sim/image/upload/np.jpg', type: 'image' })));
+  test('❌ unapproved phone cannot claim a guest pass',
+    () => assertFails(claim(other(), OTHER_UID, 'ph_unapproved')));
+  test('✅ manager adds and removes approved guest live, guest cannot list',
+    async () => {
+      const ref = evDoc(manager()).collection('approvedGuests').doc('ph_live');
+      await assertSucceeds(ref.set({ eventCode: 'STTEST1', label: 'Live', phoneLast4: '9999',
+        addedBy: MANAGER_UID, addedByRole: 'manager', createdAtMs: Date.now() }));
+      await assertSucceeds(evDoc(manager()).collection('approvedGuests').get());
+      await assertFails(evDoc(guest()).collection('approvedGuests').get());
+      await assertFails(evDoc(guest()).collection('approvedGuests').doc('ph_hack').set({
+        eventCode: 'STTEST1', label: 'Hack', phoneLast4: '0000',
+        addedBy: GUEST_UID, addedByRole: 'manager', createdAtMs: Date.now() }));
+      await assertSucceeds(ref.delete());
+    });
+  test('✅ manager resets guest pass, removal blocks photo after approved deleted',
+    async () => {
+      await assertSucceeds(evDoc(manager()).collection('approvedGuests').doc('ph_seed').delete());
+      await assertFails(photo(guest(), 'p-removed').set({
+        uploaderUid: GUEST_UID, uploaderName: 'Guest',
+        url: 'https://res.cloudinary.com/sim/image/upload/rm.jpg', type: 'image' }));
+      await assertSucceeds(evDoc(manager()).collection('guestPhones').doc('ph_seed').delete());
+      await assertSucceeds(evDoc(manager()).collection('guestUids').doc(GUEST_UID).delete());
+    });
+  test('❌ guest photo without uploaderName fails (name required for projection)',
+    () => assertFails(photo(guest(), 'p-noname').set({
+      uploaderUid: GUEST_UID,
+      url: 'https://res.cloudinary.com/sim/image/upload/nn.jpg', type: 'image' })));
+});
+
+describe('SEC — Export acknowledgement fields (2026-12-30)', () => {
+  test('✅ owner records export acknowledgement',
+    () => assertSucceeds(ev(owner()).update({
+      exportAckAt: Date.now(), exportAckDestination: 'gdrive',
+      exportAckFiles: 10, exportDownloadedAt: Date.now() })));
+  test('❌ guest cannot record export acknowledgement',
+    () => assertFails(ev(guest()).update({ exportAckAt: Date.now() })));
+  test('❌ manager cannot record export acknowledgement',
+    () => assertFails(ev(manager()).update({ exportAckAt: Date.now() })));
+});
+
+
+describe('SEC — Manager cap: two active managers maximum', () => {
+  async function fillCap() {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await db.collection('events').doc('STTEST1')
+        .collection('managers').doc(MANAGER2_UID).set({
+          uid: MANAGER2_UID, email:'m2@test.com', name:'M2', active:true,
+          assignedBy:OWNER_UID, claimedAt:new Date().toISOString(),
+          inviteCode:'MGR-SECOND', eventCode:'STTEST1' });
+      await db.collection('events').doc('STTEST1').update({ activeManagerCount:2 });
+    });
+  }
+  test('❌ third invite cannot be created when cap is full', async () => {
+    await fillCap();
+    await assertFails(invite(owner(),'MGR-THIRD').set({
+      code:'MGR-THIRD', eventCode:'STTEST1', createdBy:OWNER_UID,
+      claimed:false, claimedBy:null, claimedAt:null,
+      expiresAt:new Date(Date.now()+86400000) }));
+  });
+  test('❌ third claim transaction fails when cap is full', async () => {
+    await fillCap();
+    const db = other().firestore();
+    const inviteRef = db.collection('events').doc('STTEST1')
+      .collection('invites').doc('MGR-CLAIMME');
+    const managerRef = db.collection('events').doc('STTEST1')
+      .collection('managers').doc(OTHER_UID);
+    await assertFails(db.runTransaction(async (tx) => {
+      tx.update(inviteRef, { claimed:true, claimedBy:OTHER_UID,
+        claimedAt:new Date().toISOString() });
+      tx.set(managerRef, { uid:OTHER_UID, email:'x@test.com', name:'X',
+        active:true, assignedBy:OWNER_UID,
+        claimedAt:new Date().toISOString(), inviteCode:'MGR-CLAIMME', eventCode:'STTEST1' });
+      tx.update(db.collection('events').doc('STTEST1'), { activeManagerCount:3 });
+    }));
+  });
+  test('✅ revoking a manager frees a slot for a new invite', async () => {
+    await fillCap();
+    const db = owner().firestore();
+    const evRef = db.collection('events').doc('STTEST1');
+    const mgrRef = evRef.collection('managers').doc(MANAGER2_UID);
+    await assertSucceeds(db.runTransaction(async (tx) => {
+      tx.update(mgrRef, { active:false, revokedAt:new Date().toISOString() });
+      tx.update(evRef, { activeManagerCount:1, lastRevokedManagerUid:MANAGER2_UID });
+    }));
+    await assertSucceeds(invite(owner(),'MGR-AFTER-REVOKE').set({
+      code:'MGR-AFTER-REVOKE', eventCode:'STTEST1', createdBy:OWNER_UID,
+      claimed:false, claimedBy:null, claimedAt:null,
+      expiresAt:new Date(Date.now()+86400000) }));
+  });
+  test('❌ owner cannot lower the counter without revoking a manager', async () => {
+    await fillCap();
+    await assertFails(ev(owner()).update({
+      activeManagerCount:1, lastRevokedManagerUid:MANAGER2_UID }));
   });
 });

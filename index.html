@@ -404,6 +404,10 @@ async function fbSaveEvent(ev){
   delete payload.usedGB;
   delete payload.guests;
   delete payload.cloud;
+  // מונה מנהלים פעילים מנוהל רק בטרנזקציות תביעה/ביטול בשרת.
+  // שמירה רגילה ממכשיר עם ערך ישן לא תדרוס אותו.
+  delete payload.activeManagerCount;
+  delete payload.lastRevokedManagerUid;
   // ניקוי שדות פרטיים שנשמרו בגרסאות ישנות, בשמירה הבאה של הבעלים
   try{
     if(typeof firebase!=='undefined'&&firebase.firestore&&firebase.firestore.FieldValue){
@@ -1251,6 +1255,7 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
     <button class="btn-primary" style="background:transparent;border:2px solid var(--neon);color:var(--neon);" onclick="nav('camera')">📷 צלם גם אתה</button>
     <button class="btn-ghost" onclick="nav('live')">📺 הפעל הקרנה לייב</button>
     <button class="btn-ghost" onclick="nav('scenarios')">🎬 נהל תרחישים</button>
+    <button class="btn-ghost" onclick="nav('guests')" data-testid="btn-approved-guests">👥 מוזמנים מורשים לצלם</button>
     <button class="btn-ghost" onclick="showManagerInviteUI()" data-testid="btn-invite-manager" style="border-color:rgba(100,160,255,0.4);color:#7ab3ff;">🎯 הזמן מנהל אירוע</button>
     <!-- Manager invite panel — hidden until button clicked -->
     <div id="mgr-invite-panel" data-testid="mgr-invite-panel" style="display:none;margin:0 0 8px;">
@@ -1477,8 +1482,8 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
     <div class="card" id="wlc-register-card">
       <div class="card-label">פרטים לזיהוי על התמונות</div>
       <div class="field"><label>שם מלא *</label><input id="wlc-guest-name" placeholder="ישראל ישראלי" oninput="S.guestName=this.value.trim()"/></div>
-      <div class="field"><label>טלפון</label><input type="tel" id="wlc-guest-phone" placeholder="05X-XXXXXXX"/></div>
-      <div style="font-size:10px;color:var(--text3);margin-top:4px;">שמך יופיע על תמונותיך בגלריה ובהקרנה</div>
+      <div class="field"><label>טלפון נייד *</label><input type="tel" id="wlc-guest-phone" placeholder="05X-XXXXXXX" autocomplete="tel"/></div>
+      <div style="font-size:10px;color:var(--text3);margin-top:4px;">שמך יופיע על תמונותיך בגלריה ובהקרנה. מספר הטלפון הוא הערך החד־ערכי שלך לאירוע הזה: הקישור/הסריקה נקשרים אליו, ואי אפשר להיכנס איתם במספר אחר.</div>
     </div>
     <div id="wlc-err" class="note note-warn" style="display:none;margin:0 18px 10px;"><div class="note-dot"></div>נא להזין שם מלא ומספר נייד</div>
     <div id="wlc-ended" class="note note-warn" style="display:none;margin:0 18px 10px;"><div class="note-dot"></div>האירוע הסתיים — הצילום סגור. אפשר למחוק את הסמל ממסך הבית.</div>
@@ -1728,6 +1733,7 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
       <button class="btn-ghost" onclick="nav('gallery')" style="position:relative;z-index:10;">🖼 גלריה מלאה</button>
       <button class="btn-ghost" onclick="nav('live')" style="border-color:rgba(0,255,136,0.4);color:var(--neon);position:relative;z-index:10;">📺 הקרנה לייב</button>
       <button class="btn-ghost" onclick="nav('edit_event')" style="position:relative;z-index:10;">⏱ עריכת זמני האירוע</button>
+      <button class="btn-ghost" onclick="nav('guests')" data-testid="btn-mgr-approved-guests" style="position:relative;z-index:10;">👥 מוזמנים מורשים לצלם</button>
       <button class="btn-ghost" onclick="showGuestSharePanel()" style="position:relative;z-index:10;">🔗 שתף קוד לאורחים</button>
       <button class="btn-ghost" onclick="home()" style="position:relative;z-index:10;">⌂ כל האירועים שלי</button>
     </div>
@@ -1740,10 +1746,35 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
     </div>
     <div style="margin:16px 18px 0;padding:12px;background:rgba(100,160,255,0.06);border:1px solid rgba(100,160,255,0.2);border-radius:var(--r2);">
       <div style="font-size:10px;color:rgba(100,160,255,0.6);text-align:right;line-height:1.8;">
-        <div>✅ צלם, גלריה, הקרנה, עריכת זמנים</div>
+        <div>✅ צלם, גלריה, הקרנה, עריכת זמנים, הוספה/הסרה של מוזמנים מורשים בלייב</div>
         <div>❌ לא מורשה: תשלום, חבילות, ענן, הורדת גלריה, מחיקה, הזמנת מנהל נוסף</div>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- APPROVED GUESTS — בעלים ומנהל אירוע בלבד -->
+<div class="screen" id="s-guests">
+  <div class="topbar"><button class="back-btn" onclick="back()">‹</button><div class="topbar-title">מוזמנים מורשים לצלם</div><button class="home-btn" onclick="home()">⌂</button></div>
+  <div class="scroll" style="padding:16px 0 80px;">
+    <div class="note note-neon"><div class="note-dot"></div><div>רק מספר טלפון שנמצא ברשימה יכול להיכנס מהקישור או הברקוד ולצלם. אפשר להוסיף ולהסיר גם באמצע האירוע, והשינוי חל מיד. בעל האירוע עסוק? מנהל האירוע עושה זאת במקומו.</div></div>
+    <div class="card">
+      <div class="card-label">הוספת מוזמן</div>
+      <div class="field"><label>שם המוזמן (לזיהוי ברשימה)</label><input id="approved-guest-label" placeholder="למשל: דנה"/></div>
+      <div class="field"><label>מספר טלפון נייד</label><input type="tel" id="approved-guest-phone" placeholder="05X-XXXXXXX"/></div>
+      <button class="btn-primary" style="width:100%;" onclick="addApprovedGuest()" data-testid="btn-add-approved-guest">הוסף לרשימת המורשים</button>
+      <div style="font-size:11px;color:var(--text3);line-height:1.7;margin-top:8px;">בשרת נשמר גיבוב של המספר וסיומת לזיהוי, לא המספר המלא.</div>
+    </div>
+    <div class="card">
+      <div class="card-label">הסרה או איפוס לפי מספר</div>
+      <div class="field"><label>מספר טלפון נייד</label><input type="tel" id="approved-guest-remove-phone" placeholder="05X-XXXXXXX"/></div>
+      <div class="row2">
+        <button class="btn-ghost" style="margin:0;" onclick="removeApprovedGuest()" data-testid="btn-remove-approved-guest">הסר מהרשימה</button>
+        <button class="btn-ghost" style="margin:0;" onclick="resetApprovedGuestBinding()" data-testid="btn-reset-approved-guest">אפס קישור מכשיר</button>
+      </div>
+      <div style="font-size:11px;color:var(--text3);line-height:1.7;margin-top:8px;">הסרה חוסמת מיד כניסה וצילום נוסף. איפוס משאיר את המספר מאושר ומאפשר כניסה ממכשיר חדש.</div>
+    </div>
+    <div class="card"><div class="card-label">ברשימה כרגע</div><div id="approved-guests-list">⏳ טוען…</div></div>
   </div>
 </div>
 
@@ -1871,7 +1902,7 @@ const S = {
   liveLayout:'3x2', liveActive:false, liveRotateInt:null, liveCellIdx:0,
   fTab:'time', selHour:'כל השעות', selGuest:null,
   albumDone:false, clipDone:false,
-  dlSel:null, dlWhat:'הכל',
+  dlSel:null, dlWhat:'הכל', dlDest:'local', lastFullDownload:null,
   scList:JSON.parse(localStorage.getItem('st_scenarios')||'[]'), editingScIdx:-1,
   chatLog:[],
   mbOptions:['חסכוני','מאוזן','מקסימום'], mbIdx:2,
@@ -1906,7 +1937,7 @@ function canOwnEvent(){return currentEventRole()==='owner';}
 function nav(s){
   const role=currentEventRole();
   const ownerScreens=['share','package','ai_package','payment','cloud','scenarios','album','clip','storage','download','ai_package'];
-  const operateScreens=['live','filter','edit_event','manager_dashboard'];
+  const operateScreens=['live','filter','edit_event','manager_dashboard','guests'];
   if(s==='create'&&(!mpCurrentUser||mpCurrentUser.isAnonymous)){
     toast('⚠ כדי לפתוח אירוע יש להירשם או להתחבר לחשבון.');return;
   }
@@ -2052,7 +2083,7 @@ function enter(s){
     filter:renderFilter,live:renderLive,album:renderAlbum,clip:renderClip,
     storage:renderStor,download:renderDL,scenarios:renderScenarios,
     welcome:renderWlc,camera:startCam,
-    payment:renderPay,cloud:renderCloud,edit_event:renderEditEvent,manager_dashboard:renderManagerDashboard,
+    payment:renderPay,cloud:renderCloud,edit_event:renderEditEvent,manager_dashboard:renderManagerDashboard,guests:renderApprovedGuests,
     register:()=>{},login:refreshBiometricButtons,guest:enterGuest,manager_entry:renderManagerEntry}[s]||function(){})();
 }
 
@@ -2695,6 +2726,7 @@ async function submitCreate(){
   S.ev.free=true;
   S.ev.freePlan=true;
   S.ev.projectionActive=false;
+  S.ev.activeManagerCount=0; // תקרה: מנהל אחד או שניים (נאכף גם בשרת)
   // בדיקת התנגשות קוד: אם הקוד כבר שייך לאירוע של מישהו אחר, מגרילים קוד חדש
   // במקום לדרוס/להיכשל בשקט מול החוקים.
   for(var _try=0;_try<5;_try++){
@@ -2955,7 +2987,7 @@ function shareEmail(){window.open('mailto:?subject='+encodeURIComponent(S.ev.nam
 // קבצי התמונות בענן בעל האירוע נשארים שם — מחיקה שלהם דורשת שרת/ידני.
 async function deleteEventFully(code){
   const evRef=db.collection('events').doc(code);
-  for(const sub of ['photos','managers','invites','messages']){
+  for(const sub of ['photos','managers','invites','messages','approvedGuests','guestPhones','guestUids']){
     await deleteAllDocsInCollection(evRef.collection(sub));
   }
   await evRef.delete();
@@ -3968,8 +4000,41 @@ function selG(g){S.selGuest=g;renderFilter();}
 // ═══════════════════════════════════════════════════════════
 // LIVE
 // ═══════════════════════════════════════════════════════════
+// מצב הקרנה מהשרת הוא האמת, לא הזיכרון של המכשיר הזה.
+// מנהל שני במכשיר חדש חייב לראות שההקרנה פעילה, ולחיצה תשהה אותה.
+function applyLiveUi(){
+  var active=!!(S.ev&&S.ev.projectionActive===true&&S.ev.projectionEnded!==true);
+  S.liveActive=active;
+  var btn=document.getElementById('live-btn');
+  if(btn){
+    btn.disabled=false;btn.style.opacity='1';
+    if(S.ev&&S.ev.projectionEnded===true){btn.textContent='↻ הפעל הקרנה מחדש';btn.style.background='';}
+    else if(active){btn.textContent='⏹ עצור הקרנה';btn.style.background='var(--red)';}
+    else{btn.textContent='📺 הפעל הקרנה לייב';btn.style.background='';}
+  }
+  var status=document.getElementById('live-status-note');
+  if(status)status.style.display=active?'flex':'none';
+  var disc=document.getElementById('live-disconnect-btn');
+  if(disc)disc.style.display=active?'block':'none';
+  return active;
+}
+async function syncLiveStateFromServer(){
+  if(!S.ev||!S.ev.code)return applyLiveUi();
+  try{
+    var fresh=await fbGetEvent(S.ev.code);
+    if(fresh){
+      S.ev.projectionActive=fresh.projectionActive===true;
+      S.ev.projectionEnded=fresh.projectionEnded===true;
+      if(fresh.projectionLayout)S.ev.projectionLayout=fresh.projectionLayout;
+      if(fresh.projectionScenarioFilter)S.ev.projectionScenarioFilter=fresh.projectionScenarioFilter;
+    }
+  }catch(e){}
+  return applyLiveUi();
+}
 function renderLive(){
   document.getElementById('live-nm').textContent=S.ev.name||'';
+  applyLiveUi();
+  syncLiveStateFromServer();
   // שחזר מצב נעול אם הקרנה נותקה לצמיתות
   if(S.ev&&S.ev.projectionEnded===true){
     var btn=document.getElementById('live-btn');
@@ -4558,7 +4623,9 @@ function _doStartCleanProjection(code, eventName, eventType){
           buildProjectionGrid(theme,eventType);
         }
       }
-      if(docData.projectionActive===true&&photosListenerDead){
+      // חזרה מהשהיה: בהשהיה רשימת התמונות נוקתה, והמאזין החי לא יירה
+      // שוב בלי תמונה חדשה — טוענים מחדש כדי לצאת משומר המסך.
+      if(docData.projectionActive===true&&(photosListenerDead||(inScreensaver&&projAllPhotos.length===0))){
         subscribePhotos();
       }
       // עדכן פילטר תרחישים — [] = כל התמונות
@@ -4691,6 +4758,49 @@ function copyGuestCode(){
 // ── Event Manager Invite — Phase 1 ──────────────────────────
 // Current manager invite link (set after creation)
 let _currentMgrLink='';
+// הגדרת עוזי: בעל האירוע מגדיר מנהל אירוע אחד או שניים, לא יותר.
+// התקרה נאכפת כאן במסך וגם בחוקי השרת (activeManagerCount באירוע).
+const MAX_EVENT_MANAGERS=2;
+const MANAGER_LIMIT_MSG='⚠ כבר יש שני מנהלי אירוע פעילים. כדי להוסיף מנהל אחר, בטל קודם הרשאה של מנהל קיים.';
+async function managerCapState(){
+  var ref=db.collection('events').doc(S.ev.code);
+  var results=await Promise.all([ref.collection('managers').get(),ref.collection('invites').get(),ref.get()]);
+  var managers=[],invites=[];
+  results[0].forEach(function(d){managers.push(Object.assign({uid:d.id},d.data()));});
+  results[1].forEach(function(d){invites.push(Object.assign({id:d.id},d.data()));});
+  var active=managers.filter(function(m){return m.active===true;}).length;
+  var now=Date.now();
+  var pending=invites.filter(function(i){
+    if(i.claimed)return false;
+    var exp=i.expiresAt&&typeof i.expiresAt.toDate==='function'?i.expiresAt.toDate():new Date(i.expiresAt);
+    return exp&&!isNaN(exp.getTime())&&exp.getTime()>now;
+  }).length;
+  var evData=results[2]&&results[2].exists?results[2].data():{};
+  // אירוע ישן בלי מונה: הבעלים מסנכרן אותו פעם אחת מהרשימה האמיתית.
+  if(typeof evData.activeManagerCount!=='number'){
+    await ref.update({activeManagerCount:active});
+    evData.activeManagerCount=active;
+  }
+  S.ev.activeManagerCount=evData.activeManagerCount;
+  return {active:active,pending:pending,count:evData.activeManagerCount,managers:managers,invites:invites};
+}
+async function ensureManagerInviteAllowed(){
+  var st=await managerCapState();
+  if(st.active>=MAX_EVENT_MANAGERS||st.count>=MAX_EVENT_MANAGERS){
+    toast(MANAGER_LIMIT_MSG,6000);
+    var statusEl=document.getElementById('mgr-invite-status');
+    if(statusEl)statusEl.textContent=MANAGER_LIMIT_MSG;
+    return false;
+  }
+  if(st.active+st.pending>=MAX_EVENT_MANAGERS){
+    var msg='⚠ כבר יש שני מנהלים או הזמנות פתוחות. בטל הזמנה פתוחה או הרשאת מנהל כדי להזמין אחר.';
+    toast(msg,6000);
+    var el=document.getElementById('mgr-invite-status');
+    if(el)el.textContent=msg;
+    return false;
+  }
+  return true;
+}
 
 function showManagerInviteUI(){
   const panel=document.getElementById('mgr-invite-panel');
@@ -4700,7 +4810,7 @@ function showManagerInviteUI(){
   }
 }
 
-function createManagerInviteUI(){
+async function createManagerInviteUI(){
   if(!mpCurrentUser||mpCurrentUser.isAnonymous||(!isEventOwner())){
     toast('⚠ רק בעל האירוע המחובר יכול ליצור הזמנת מנהל');return;
   }
@@ -4708,6 +4818,17 @@ function createManagerInviteUI(){
   const btn=document.getElementById('mgr-create-btn');
   if(btn){btn.disabled=true;btn.textContent='⏳ יוצר הזמנה...';}
   const statusEl=document.getElementById('mgr-invite-status');
+  if(statusEl) statusEl.textContent='בודק כמה מנהלים כבר יש...';
+  try{
+    if(!(await ensureManagerInviteAllowed())){
+      if(btn){btn.textContent='+ צור הזמנה';btn.disabled=false;}
+      return;
+    }
+  }catch(e){
+    toast('⚠ לא הצלחנו לבדוק את מנהלי האירוע בשרת — נסה שוב');
+    if(btn){btn.textContent='+ צור הזמנה';btn.disabled=false;}
+    return;
+  }
   if(statusEl) statusEl.textContent='יוצר קישור הזמנה...';
 
   const inviteCode='MGR-'+secureRandomCode(16);
@@ -4801,7 +4922,17 @@ async function renderManagerPanel(){
     if(results[2]){results[2].forEach(function(d){audit.push(d.data());});
       audit.sort(function(a,b){return String(b.timestamp||'').localeCompare(String(a.timestamp||''));});}
     const pending=invites.filter(function(i){return !i.claimed;});
-    el.innerHTML='<div class="card-label">מנהלי אירוע פעילים</div>'
+    const activeCount=managers.filter(function(m){return m.active===true;}).length;
+    // סנכרון מונה לאירוע ישן, כדי שהתקרה תיאכף גם בשרת.
+    try{
+      const evSnap=await ref.get();
+      const evData=evSnap&&evSnap.exists?evSnap.data():{};
+      if(typeof evData.activeManagerCount!=='number'){
+        await ref.update({activeManagerCount:activeCount});
+        S.ev.activeManagerCount=activeCount;
+      }else S.ev.activeManagerCount=evData.activeManagerCount;
+    }catch(e){}
+    el.innerHTML='<div class="card-label">מנהלי אירוע פעילים ('+activeCount+' מתוך '+MAX_EVENT_MANAGERS+')</div>'
       +(managers.length?managers.map(function(m){
         return '<div class="table-row"><div style="flex:1;"><div style="font-size:13px;color:var(--text1);">'+esc(m.name||m.email||m.uid)+'</div><div style="font-size:10px;color:var(--text3);">'+esc(m.email||'')+' · '+(m.active?'פעיל':'מושבת')+'</div></div>'
           +(m.active?'<button class="btn-ghost btn-danger" style="margin:0;" onclick="revokeEventManager(decodeURIComponent(\''+escJsArg(m.uid)+'\'))">בטל הרשאה</button>':'')+'</div>';
@@ -4822,8 +4953,19 @@ async function revokeEventManager(uid){
   if(!canOwnEvent()){toast('⚠ רק בעל האירוע יכול לבטל מנהל');return;}
   if(!confirm('לבטל את הרשאת מנהל האירוע?'))return;
   try{
-    await db.collection('events').doc(S.ev.code).collection('managers').doc(uid)
-      .update({active:false,revokedAt:new Date().toISOString()});
+    var evRef=db.collection('events').doc(S.ev.code);
+    var mgrRef=evRef.collection('managers').doc(uid);
+    await db.runTransaction(async function(tx){
+      var mgrSnap=await tx.get(mgrRef);
+      var evSnap=await tx.get(evRef);
+      if(!mgrSnap.exists||mgrSnap.data().active!==true)return;
+      tx.update(mgrRef,{active:false,revokedAt:new Date().toISOString()});
+      var count=evSnap.exists?evSnap.data().activeManagerCount:null;
+      if(typeof count==='number'&&count>0){
+        tx.update(evRef,{activeManagerCount:count-1,lastRevokedManagerUid:uid});
+        S.ev.activeManagerCount=count-1;
+      }
+    });
     toast('✓ הרשאת המנהל בוטלה');
     renderManagerPanel();
   }catch(e){toast('⚠ ביטול ההרשאה נכשל');}
@@ -4838,11 +4980,13 @@ async function cancelManagerInvite(inviteId){
   }catch(e){toast('⚠ ביטול ההזמנה נכשל');}
 }
 
-function createManagerInvite(){
+async function createManagerInvite(){
   if(!mpCurrentUser||mpCurrentUser.isAnonymous||(!isEventOwner())){
     toast('⚠ רק בעל האירוע המחובר יכול ליצור הזמנת מנהל');return;
   }
   if(!S.ev||!S.ev.code){toast('⚠ אין אירוע פעיל');return;}
+  try{ if(!(await ensureManagerInviteAllowed()))return; }
+  catch(e){toast('⚠ לא הצלחנו לבדוק את מנהלי האירוע בשרת — נסה שוב');return;}
   const inviteCode='MGR-'+secureRandomCode(16);
   const inviteId=inviteCode; // מזהה המסמך = הקוד הסודי מהקישור; כך לא צריך שאילתת רשימה
   const payload={
@@ -4887,10 +5031,13 @@ function _executeClaim(inviteCode, eventCode, errEl){
     }
     S.isGuest=false;
     return claimManagerInvite(inviteCode,eventCode).then(function(ok){
+      // תמיד מחזירים את הכפתור למצב לחיץ: יציאה וחזרה באותו דף,
+      // בלי טעינה מחדש, חייבות לעבוד גם אחרי תביעה מוצלחת.
+      if(btn){btn.disabled=false;btn.textContent='✓ אשר כניסה כמנהל אירוע';}
       if(ok){
         sessionStorage.removeItem('pending_mgr_invite');
         sessionStorage.removeItem('pending_mgr_ev');
-      }else if(btn){btn.disabled=false;btn.textContent='✓ אשר כניסה כמנהל אירוע';}
+      }
     });
   }).catch(function(){
     if(btn){btn.disabled=false;btn.textContent='✓ אשר כניסה כמנהל אירוע';}
@@ -4920,13 +5067,19 @@ async function claimManagerInvite(inviteCode, eventCode){
     await db.runTransaction(async tx=>{
       const doc=await tx.get(inviteRef);
       if(!doc.exists||doc.data().claimed) throw new Error('already_claimed');
+      const evRef=db.collection('events').doc(eventCode);
+      const managerRef=evRef.collection('managers').doc(mpCurrentUser.uid);
+      const evSnap=await tx.get(evRef);
+      const mgrSnap=await tx.get(managerRef);
+      if(mgrSnap.exists&&mgrSnap.data().active===true) throw new Error('already_manager');
+      const count=evSnap.exists?evSnap.data().activeManagerCount:null;
+      if(typeof count!=='number') throw new Error('manager_count_missing');
+      if(count>=MAX_EVENT_MANAGERS) throw new Error('manager_limit');
       tx.update(inviteRef,{
         claimed:true,
         claimedBy:mpCurrentUser.uid,
         claimedAt:new Date().toISOString()
       });
-      const managerRef=db.collection('events').doc(eventCode)
-        .collection('managers').doc(mpCurrentUser.uid);
       tx.set(managerRef,{
         uid:mpCurrentUser.uid,
         email:mpCurrentUser.email||'',
@@ -4936,10 +5089,18 @@ async function claimManagerInvite(inviteCode, eventCode){
         claimedAt:new Date().toISOString(),
         inviteCode
       });
+      tx.update(evRef,{activeManagerCount:count+1});
+      if(S.ev&&S.ev.code===eventCode)S.ev.activeManagerCount=count+1;
     });
   }catch(e){
     if(e&&e.message==='already_claimed'){
       toast('⚠ קישור מנהל האירוע כבר מומש ואינו תקף יותר.');
+    }else if(e&&e.message==='manager_limit'){
+      toast(MANAGER_LIMIT_MSG,6000);
+    }else if(e&&e.message==='already_manager'){
+      toast('✓ אתה כבר מנהל פעיל באירוע הזה.');
+    }else if(e&&e.message==='manager_count_missing'){
+      toast('⚠ בעל האירוע צריך לפתוח פעם אחת את מסך מנהלי האירוע כדי לסנכרן, ואז לנסות שוב.',6000);
     }else{
       toast('⚠ שגיאה בתביעת הזמנה: '+((e&&e.message)||'שגיאה'));
     }
@@ -5104,6 +5265,8 @@ function enterProjectionFullscreen(){
 async function toggleLive(){
   if(!S.ev||!S.ev.code){toast('⚠ לא נבחר אירוע');return;}
   if(!canOperateEvent()){toast('⚠ רק בעל האירוע או מנהל האירוע יכולים לשלוט בהקרנה');return;}
+  // בדיקה טרייה מהשרת לפני החלטה: אם מנהל אחר כבר הפעיל, לחיצה משהה.
+  await syncLiveStateFromServer();
   if(!S.liveActive){
     if(S.ev.projectionEnded===true&&!confirm('ההקרנה נותקה קודם. להפעיל אותה מחדש?'))return;
     try{
@@ -5249,13 +5412,106 @@ function renderStor(){
       ?'בפיילוט התמונות בענן שלך ובלי מגבלת תמונות מצד Momenpix. הנפח המדויק נמצא בחשבון Cloudinary שלך; כאן לא ממציאים GB או תאריך מחיקה.'
       :'האחסון לא נמדד כאן במדויק. חבר את ענן Cloudinary שלך בעריכת האירוע כדי שהתמונות יעלו אליך.')
     +'</div></div>'
+    +exportStatusHtml()
+    +'<div class="card"><div class="card-label">איפוס קישור אורח</div>'
+    +'<div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:8px;">אורח שהחליף מכשיר או מחק נתונים ייחסם עם אותו מספר. כאן או במסך המוזמנים מאפסים את הקישור שלו לאירוע. גם מנהל האירוע יכול לאפס מהמסך שלו.</div>'
+    +'<div class="field"><label>טלפון האורח</label><input type="tel" id="guest-reset-phone" placeholder="05X-XXXXXXX"/></div>'
+    +'<button class="btn-ghost" onclick="resetGuestPhoneBinding()">אפס קישור טלפון</button></div>'
     +'<button class="btn-ghost" onclick="nav(\'download\')">הורד את כל הגלריה →</button>'
     +'<button class="btn-ghost btn-danger" onclick="confClear()">🗑 רוקן גלריה עכשיו</button>'
     +'<div id="clr-conf" style="display:none;" class="card card-danger">'
     +'<div style="font-size:13px;color:var(--red);text-align:center;margin-bottom:12px;font-weight:700;">⚠ ריקון מוחק רישומי תמונות מהשרת. קבצי הענן יישארו עד מחיקה ידנית משם.</div>'
     +'<div class="row2"><button class="btn-ghost" style="margin:0;" onclick="document.getElementById(\'clr-conf\').style.display=\'none\'">ביטול</button><button class="btn-primary" style="margin:0;background:var(--red);" onclick="doClear()">רוקן ✓</button></div></div>';
 }
-function calcDaysLeft(){return null;} // אין מחיקה אוטומטית אחרי 30 יום בפיילוט
+// ── ייצוא גלריה (דרישת עוזי 2026-12-30) ──────────────────────────────
+// פיילוט חינמי בענן בעל האירוע: התמונות כבר בענן שלו, אין הגבלת זמן.
+// מודל בתשלום בענן של Momenpix: 30 יום ממועד האירוע להוריד את הגלריה
+// במלואה לענן לבחירת הבעלים או לאחסון נייד; אחר כך הגלריה נמחקת
+// מהענן של Momenpix. המחיקה עצמה תופעל בשרת במודל התשלום — כאן
+// האזהרה, החלון והאישור, בלי למחוק שום דבר מהמכשיר של הבעלים.
+function isPaidCloudEvent(){
+  return !!(S.ev&&S.ev.paid===true&&!isOwnerCloudPilot());
+}
+function exportDeadlineMs(){
+  if(!S.ev)return null;
+  let endMs=(typeof S.ev.endMs==='number')?S.ev.endMs:null;
+  if(!endMs&&S.ev.date){
+    const end=new Date(S.ev.date+'T'+(S.ev.endTime||'23:59')+':00');
+    const start=S.ev.startTime?new Date(S.ev.date+'T'+S.ev.startTime+':00'):null;
+    if(start&&end<=start)end.setDate(end.getDate()+1);
+    endMs=end.getTime();
+  }
+  if(!endMs&&S.ev.createdAt)endMs=new Date(S.ev.createdAt).getTime();
+  return endMs?endMs+30*24*60*60*1000:null;
+}
+function exportWindowState(nowMs){
+  const now=(typeof nowMs==='number')?nowMs:Date.now();
+  if(isOwnerCloudPilot()||!isPaidCloudEvent()){
+    return {mode:isOwnerCloudPilot()?'pilot':'other',deadline:null,daysLeft:null,expired:false};
+  }
+  const deadline=exportDeadlineMs();
+  if(!deadline)return {mode:'paid',deadline:null,daysLeft:null,expired:false};
+  return {mode:'paid',deadline:deadline,
+    daysLeft:Math.min(30,Math.ceil((deadline-now)/(24*60*60*1000))),
+    expired:now>deadline};
+}
+function calcDaysLeft(){
+  const st=exportWindowState();
+  return st.mode==='paid'?st.daysLeft:null;
+}
+function exportStatusHtml(){
+  const st=exportWindowState();
+  const ack=S.ev&&S.ev.exportAckAt;
+  let body='';
+  if(st.mode==='pilot'){
+    body='פיילוט חינמי: התמונות בענן שלך, ואין הגבלת זמן להורדת הגלריה מצד Momenpix.';
+  }else if(st.mode==='paid'&&st.deadline){
+    const d=new Date(st.deadline).toLocaleDateString('he-IL');
+    body=st.expired
+      ? 'חלון הייצוא הסתיים ב־'+d+' (30 יום ממועד האירוע). הגלריה מיועדת למחיקה מהענן של Momenpix.'
+      : 'יש לך '+st.daysLeft+' ימים להוריד את הגלריה במלואה, עד '+d+' (30 יום ממועד האירוע). אחר כך הגלריה תימחק מהענן של Momenpix.';
+  }else{
+    body='הורדת הגלריה זמינה לבעל האירוע.';
+  }
+  if(ack)body+='<br>✓ אישרת הורדת גלריה מלאה ב־'+esc(new Date(ack).toLocaleDateString('he-IL'))+'.';
+  return '<div class="card"><div class="card-label">ייצוא גלריה</div>'
+    +'<div style="font-size:12px;color:var(--text2);line-height:1.7;">'+body+'</div></div>';
+}
+const DL_DESTS=[
+  {id:'local',ic:'💾',t:'אחסון נייד / מחשב',s:'ZIP למכשיר'},
+  {id:'gdrive',ic:'📁',t:'Google Drive',s:'ZIP ואז העלאה'},
+  {id:'icloud',ic:'🍎',t:'iCloud',s:'ZIP ואז העלאה'},
+  {id:'dropbox',ic:'📦',t:'Dropbox',s:'ZIP ואז העלאה'},
+  {id:'onedrive',ic:'☁️',t:'OneDrive',s:'ZIP ואז העלאה'},
+];
+function exportDestLabel(id){
+  const d=DL_DESTS.find(x=>x.id===id);
+  return d?d.t:'אחסון נייד / מחשב';
+}
+async function ackExportDownload(){
+  if(!canOwnEvent()){showPermissionMessage('download');return false;}
+  const st=exportWindowState();
+  const last=S.lastFullDownload;
+  if(!last||last.code!==(S.ev&&S.ev.code)){
+    toast('⚠ קודם הורד את הגלריה במלואה (הכל), ורק אז אשר את ההורדה');return false;
+  }
+  const warn=st.mode==='paid'
+    ? 'אישור שהורדת את הגלריה במלואה ל'+exportDestLabel(last.dest)+'.\n\nאזהרה: הגלריה תימחק מהענן של Momenpix בתום 30 הימים ממועד האירוע, כשהאפליקציה לא תהיה חינמית. ודא שהקובץ שמור אצלך לפני האישור.'
+    : 'אישור שהורדת את הגלריה במלואה ל'+exportDestLabel(last.dest)+'.\n\nבפיילוט החינמי התמונות בענן שלך ואין הגבלת זמן או מחיקה מצד Momenpix.';
+  if(!confirm(warn))return false;
+  const patch={exportAckAt:Date.now(),exportAckDestination:last.dest,
+    exportAckFiles:last.done,exportDownloadedAt:last.at};
+  Object.assign(S.ev,patch);
+  try{
+    await db.collection('events').doc(S.ev.code).update(patch);
+    toast('✓ אישור ההורדה נרשם');
+  }catch(e){
+    try{localStorage.setItem('mp_export_ack_'+S.ev.code,JSON.stringify(patch));}catch(_){}
+    toast('⚠ האישור נשמר במכשיר בלבד — השרת דחה את הרישום. נסה שוב כשיש חיבור.',6000);
+  }
+  renderDL();
+  return true;
+}
 function confClear(){document.getElementById('clr-conf').style.display='block';}
 async function doClear(){
   if(!S.ev||!S.ev.code){toast('⚠ אין אירוע פעיל');return;}
@@ -5276,35 +5532,57 @@ async function doClear(){
 // ═══════════════════════════════════════════════════════════
 // DOWNLOAD
 // ═══════════════════════════════════════════════════════════
-const DL_OPTS=[{id:'local',ic:'💻',t:'הורדה למחשב',s:'כבל USB'},{id:'gdrive',ic:'📁',t:'Google Drive',s:'שמור לתיקייה'},{id:'icloud',ic:'🍎',t:'iCloud',s:'שמור ל-iCloud'},{id:'dropbox',ic:'📦',t:'Dropbox',s:'שמור לתיקייה'}];
+const DL_OPTS=[{id:'local',ic:'💻',t:'הורדה למחשב',s:'כבל USB'},{id:'gdrive',ic:'📁',t:'Google Drive',s:'שמור לתיקייה'},{id:'icloud',ic:'🍎',t:'iCloud',s:'שמור ל-iCloud'},{id:'dropbox',ic:'📦',t:'Dropbox',s:'שמור לתיקייה'},{id:'onedrive',ic:'☁️',t:'OneDrive',s:'שמור לתיקייה'}];
 const WHATS=['הכל','תמונות בלבד','סרטונים בלבד'];
 function renderDL(){
   if(!canOwnEvent()){document.getElementById('dl-body').innerHTML='<div class="note note-warn">⚠ הורדת הגלריה זמינה רק לבעל האירוע</div>';return;}
+  const st=exportWindowState();
+  const ack=S.ev&&S.ev.exportAckAt;
+  const last=S.lastFullDownload;
+  const canAck=!!(last&&last.code===S.ev.code&&!ack);
   document.getElementById('dl-body').innerHTML=`
+    ${exportStatusHtml()}
     <div class="card"><div class="card-label">מה להוריד</div>
       <div style="display:flex;gap:5px;flex-wrap:wrap;">${WHATS.map(w=>`<button class="chip${S.dlWhat===w?' active':''}" onclick="S.dlWhat='${w}';renderDL()">${w}</button>`).join('')}</div>
     </div>
+    <div class="card"><div class="card-label">לאן לייצא</div>
+      <div style="display:flex;gap:5px;flex-wrap:wrap;">${DL_DESTS.map(d=>`<button class="chip${S.dlDest===d.id?' active':''}" onclick="S.dlDest='${d.id}';renderDL()">${d.ic} ${d.t}</button>`).join('')}</div>
+      <div style="font-size:12px;color:var(--text2);margin-top:10px;line-height:1.7;">${S.dlDest==='local'
+        ? 'הגלריה תרד כקובץ ZIP ישירות למכשיר — אפשר לשמור באחסון נייד או במחשב.'
+        : 'הגלריה תרד כקובץ ZIP למכשיר, ואז ייפתח '+exportDestLabel(S.dlDest)+' כדי להעלות אליו את הקובץ. אין חיבור ישיר לענן שלך מתוך האפליקציה.'}</div>
+    </div>
     <div class="card">
-      <div class="card-label">הורדה למכשיר</div>
-      <div style="font-size:12px;color:var(--text2);margin-bottom:10px;">הקבצים יישמרו ב-ZIP ישירות על המכשיר שלך</div>
+      <div class="card-label">הורדת הגלריה</div>
       <div id="dl-progress" style="display:none;margin-bottom:10px;">
         <div style="font-size:13px;color:var(--neon);margin-bottom:6px;" id="dl-progress-txt">מוריד...</div>
         <div style="background:var(--dark3);border-radius:8px;height:8px;overflow:hidden;">
           <div id="dl-progress-bar" style="height:100%;background:var(--neon);width:0%;transition:width 0.3s;border-radius:8px;"></div>
         </div>
       </div>
-      <button class="btn-primary" id="dl-btn" onclick="doDL()">📥 הורד ${S.dlWhat} →</button>
+      ${st.expired
+        ? '<div class="note note-warn"><div class="note-dot"></div>חלון 30 הימים להורדת הגלריה הסתיים.</div>'
+        : `<button class="btn-primary" id="dl-btn" onclick="doDL()">📥 הורד ${S.dlWhat} ל${exportDestLabel(S.dlDest)} →</button>`}
+    </div>
+    <div class="card" id="dl-ack-card">
+      <div class="card-label">אישור הורדה</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;margin-bottom:10px;">${ack
+        ? '✓ אישרת הורדת גלריה מלאה ב־'+esc(new Date(ack).toLocaleDateString('he-IL'))+' ל'+exportDestLabel(S.ev.exportAckDestination)+'.'
+        : (st.mode==='paid'
+          ? 'אחרי הורדת הגלריה במלואה, אשר כאן. אזהרה: הגלריה תימחק מהענן של Momenpix בתום 30 הימים ממועד האירוע, כשהאפליקציה לא תהיה חינמית.'
+          : 'אחרי הורדת הגלריה במלואה, אשר כאן. בפיילוט החינמי התמונות בענן שלך, בלי הגבלת זמן ובלי מחיקה מצד Momenpix.')}</div>
+      ${ack?'':`<button class="btn-ghost" id="dl-ack-btn" onclick="ackExportDownload()" ${canAck?'':'disabled style="opacity:.45;"'}>✓ אישור: הורדתי את הגלריה במלואה</button>`}
     </div>`;
 }
 
 async function doDL(){
-  if(!canOwnEvent()){showPermissionMessage('download');return;}
+  if(!canOwnEvent()){showPermissionMessage('download');return {ok:false,reason:'forbidden'};}
+  if(exportWindowState().expired){toast('⚠ חלון 30 הימים להורדת הגלריה הסתיים');return {ok:false,reason:'expired'};}
   if(typeof JSZip==='undefined'){
     toast('⚠ טוען ספריית דחיסה...');
-    return;
+    return {ok:false,reason:'no_zip'};
   }
   const code=S.ev&&S.ev.code;
-  if(!code){toast('⚠ אין אירוע פעיל');return;}
+  if(!code){toast('⚠ אין אירוע פעיל');return {ok:false,reason:'no_event'};}
 
   // נטרל כפתור
   const btn=document.getElementById('dl-btn');
@@ -5322,7 +5600,7 @@ async function doDL(){
       toast('⚠ אין קבצים להורדה');
       if(btn){btn.disabled=false;btn.textContent='📥 הורד '+S.dlWhat+' →';}
       if(progressEl)progressEl.style.display='none';
-      return;
+      return {ok:false,reason:'empty'};
     }
 
     // סנן לפי בחירה
@@ -5334,7 +5612,7 @@ async function doDL(){
       toast('⚠ אין '+S.dlWhat+' להורדה');
       if(btn){btn.disabled=false;btn.textContent='📥 הורד '+S.dlWhat+' →';}
       if(progressEl)progressEl.style.display='none';
-      return;
+      return {ok:false,reason:'empty'};
     }
 
     // אזהרה לגלריות גדולות
@@ -5345,7 +5623,7 @@ async function doDL(){
         toast('הקובץ גדול מדי להורדה מהמכשיר הזה. נסה ממחשב.');
         if(btn){btn.disabled=false;btn.textContent='📥 הורד '+S.dlWhat+' →';}
         if(progressEl)progressEl.style.display='none';
-        return;
+        return {ok:false,reason:'too_large'};
       }
     }
 
@@ -5407,6 +5685,24 @@ async function doDL(){
     }
 
     toast(failed?'⚠ הורדו '+done+' קבצים, '+failed+' נכשלו — '+zipName:'✓ '+done+' קבצים הורדו — '+zipName,6000);
+    if(S.dlWhat==='הכל'&&failed===0&&done===files.length){
+      S.lastFullDownload={code:code,dest:S.dlDest||'local',done:done,total:files.length,zipName:zipName,at:Date.now()};
+    }
+    if(S.dlDest&&S.dlDest!=='local'){
+      const urls={gdrive:'https://drive.google.com/drive/my-drive',icloud:'https://www.icloud.com/iclouddrive',
+        dropbox:'https://www.dropbox.com/home',onedrive:'https://onedrive.live.com/'};
+      let shared=false;
+      try{
+        const file=new File([zipBlob],zipName,{type:'application/zip'});
+        if(navigator.canShare&&navigator.canShare({files:[file]})){
+          await navigator.share({files:[file],title:zipName});shared=true;
+        }
+      }catch(e){/* ביטול שיתוף — נופלים לפתיחת הענן */}
+      if(!shared&&urls[S.dlDest])window.open(urls[S.dlDest],'_blank','noopener');
+      toast('הקובץ ירד למכשיר — העלה אותו ל'+exportDestLabel(S.dlDest)+' כדי להשלים את הייצוא',7000);
+    }
+    renderDL();
+    return {ok:failed===0,done:done,failed:failed,total:files.length,zipName:zipName};
 
   }catch(e){
     console.error('[MomenPix DL]',e);
@@ -5415,6 +5711,7 @@ async function doDL(){
     } else {
       toast('⚠ שגיאה בהורדה: '+e.message);
     }
+    return {ok:false,reason:'error'};
   }finally{
     if(btn){btn.disabled=false;btn.textContent='📥 הורד '+S.dlWhat+' →';}
     if(progressEl)progressEl.style.display='none';
@@ -5449,7 +5746,7 @@ function rememberGuestEvent(){
 function rememberedGuestEvent(){
   try{
     const r=JSON.parse(localStorage.getItem('mp_guest_event')||'null');
-    return (r&&r.code&&r.guestName)?r:null;
+    return (r&&r.code&&r.guestName&&validGuestPhone(r.guestPhone))?r:null;
   }catch(e){return null;}
 }
 function _mpGuestEventUrl(code){
@@ -5530,6 +5827,8 @@ function renderWlc(){
   // אם כבר יש שם — מלא אוטומטית
   const nameInp=document.getElementById('wlc-guest-name');
   if(nameInp&&S.guestName)nameInp.value=S.guestName;
+  const phoneInp=document.getElementById('wlc-guest-phone');
+  if(phoneInp&&S.guestPhone)phoneInp.value=S.guestPhone;
   const ended=S.isGuest&&guestEventEnded();
   const endedEl=document.getElementById('wlc-ended');
   if(endedEl)endedEl.style.display=ended?'flex':'none';
@@ -5555,28 +5854,233 @@ function renderWlc(){
   }
 }
 
-function startPhotographing(){
+// ── כניסת אורח: שם חובה + טלפון כערך חד־ערכי (דרישת עוזי 2026-12-30) ──
+// כל סריקה/קישור יוצרים "אישור אורח" אחד שנקשר למספר טלפון אחד ולמכשיר
+// אחד (uid אנונימי קבוע במכשיר). אותו טלפון לא נכנס ממכשיר אחר, ואותו
+// מכשיר לא מחליף טלפון לאותו אירוע. בשרת נשמר רק גיבוב של הטלפון
+// (guestPhones/{גיבוב} + guestUids/{uid}), לא המספר עצמו.
+function normalizeGuestPhone(raw){
+  let d=String(raw||'').replace(/\D/g,'');
+  if(d.startsWith('972')&&d.length===12)d='0'+d.slice(3);
+  if(d.startsWith('972')&&d.length>12)d=d.slice(3);
+  return d;
+}
+function validGuestPhone(raw){
+  const d=normalizeGuestPhone(raw);
+  return /^0\d{8,9}$/.test(d)||/^\d{9,15}$/.test(d);
+}
+async function guestPhoneKey(eventCode,phone){
+  const text=String(eventCode||'')+':'+normalizeGuestPhone(phone);
+  try{
+    if(window.crypto&&crypto.subtle&&crypto.subtle.digest){
+      const buf=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text));
+      return 'ph_'+[...new Uint8Array(buf)].map(b=>b.toString(16).padStart(2,'0')).join('');
+    }
+  }catch(e){}
+  // גיבוי לדפדפן בלי SubtleCrypto: גיבוב פשוט, עדיין לא המספר עצמו
+  let h1=0x811c9dc5,h2=0x01000193;
+  for(let i=0;i<text.length;i++){h1=Math.imul(h1^text.charCodeAt(i),16777619);h2=Math.imul(h2+text.charCodeAt(i),31);}
+  return 'ph_'+(h1>>>0).toString(16)+(h2>>>0).toString(16)+text.length;
+}
+function localGuestPass(eventCode){
+  try{return JSON.parse(localStorage.getItem('mp_guest_pass_'+eventCode)||'null');}catch(e){return null;}
+}
+async function claimGuestPass(name,phone){
+  const eventCode=S.ev&&S.ev.code;
+  if(!eventCode)throw new Error('no_event');
+  const normalized=normalizeGuestPhone(phone);
+  const key=await guestPhoneKey(eventCode,normalized);
+  const local=localGuestPass(eventCode);
+  if(local&&local.phoneKey&&local.phoneKey!==key)throw new Error('phone_locked_device');
+  const user=await ensureGuestAuth();
+  if(!user||!user.uid)throw new Error('no_auth');
+  const evRef=db.collection('events').doc(eventCode);
+  const phoneRef=evRef.collection('guestPhones').doc(key);
+  const uidRef=evRef.collection('guestUids').doc(user.uid);
+  const approvedRef=evRef.collection('approvedGuests').doc(key);
+  await db.runTransaction(async tx=>{
+    const approvedDoc=await tx.get(approvedRef);
+    if(!approvedDoc.exists)throw new Error('not_approved');
+    const phoneDoc=await tx.get(phoneRef);
+    const uidDoc=await tx.get(uidRef);
+    if(phoneDoc.exists&&(phoneDoc.data()||{}).uid!==user.uid)throw new Error('phone_taken');
+    if(uidDoc.exists&&(uidDoc.data()||{}).phoneKey!==key)throw new Error('phone_locked_device');
+    const now=Date.now();
+    const base={uid:user.uid,name:String(name).slice(0,100),eventCode:eventCode,lastSeenAtMs:now};
+    if(phoneDoc.exists)tx.update(phoneRef,{name:base.name,lastSeenAtMs:now});
+    else tx.set(phoneRef,Object.assign({createdAtMs:now},base));
+    if(uidDoc.exists)tx.update(uidRef,{name:base.name,lastSeenAtMs:now});
+    else tx.set(uidRef,Object.assign({phoneKey:key,createdAtMs:now},base));
+  });
+  try{localStorage.setItem('mp_guest_pass_'+eventCode,JSON.stringify({phoneKey:key,uid:user.uid,name:name,savedAt:Date.now()}));}catch(e){}
+  S._guestRevoked=false;S._guestApprovedKey=key;
+  return key;
+}
+// ── רשימת מוזמנים מורשים לפי טלפון (דרישת עוזי 2026-12-30) ──────────
+// רק מי שבעל האירוע בחר מצלם. קישור/ברקוד שדלף בוואטסאפ לא מספיק:
+// מספר שלא ברשימה נדחה בלי מצלמה. בעל האירוע ומנהל האירוע שאינו
+// בעלים מוסיפים, מסירים ומאפסים בלייב באמצע אירוע — הבעלים עסוק,
+// למשל מתחתן, וזה תפקיד המנהל. בשרת רק גיבוב + סיומת לזיהוי.
+function _approvedRef(key){return db.collection('events').doc(S.ev.code).collection('approvedGuests').doc(key);}
+async function renderApprovedGuests(){
+  const el=document.getElementById('approved-guests-list');
+  if(!el)return;
+  if(!canOperateEvent()){el.innerHTML='⚠ הרשימה זמינה רק לבעל האירוע או למנהל האירוע';return;}
+  try{
+    const snap=await db.collection('events').doc(S.ev.code).collection('approvedGuests').get();
+    const docs=[];snap.forEach(d=>docs.push({id:d.id,data:d.data()||{}}));
+    docs.sort((a,b)=>(a.data.createdAtMs||0)-(b.data.createdAtMs||0));
+    if(!docs.length){el.innerHTML='<div style="font-size:12px;color:var(--text2);line-height:1.7;">אין עדיין מוזמנים מורשים. עד שיוספו מספרים, אף אורח לא יוכל לצלם מהקישור.</div>';return;}
+    el.innerHTML='<div style="font-size:12px;color:var(--text3);margin-bottom:8px;">'+docs.length+' מורשים לצלם</div>'
+      +docs.map(function(d){
+        const label=d.data.label?esc(d.data.label):'מוזמן';
+        const last4=d.data.phoneLast4?esc(d.data.phoneLast4):'????';
+        const by=d.data.addedByRole==='manager'?'נוסף על ידי מנהל האירוע':'נוסף על ידי בעל האירוע';
+        return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid var(--border);">'
+          +'<div><div style="font-size:14px;color:var(--text1);">'+label+' · <span dir="ltr">•••'+last4+'</span></div>'
+          +'<div style="font-size:11px;color:var(--text3);">'+by+'</div></div>'
+          +'<div style="display:flex;gap:6px;">'
+          +'<button class="btn-ghost" style="margin:0;padding:8px 10px;" onclick="resetApprovedGuestByKey(\''+escJsArg(d.id)+'\')">אפס מכשיר</button>'
+          +'<button class="btn-ghost btn-danger" style="margin:0;padding:8px 10px;" onclick="removeApprovedGuestByKey(\''+escJsArg(d.id)+'\')">הסר</button>'
+          +'</div></div>';
+      }).join('');
+  }catch(e){el.innerHTML='⚠ טעינת הרשימה נכשלה — בדוק חיבור ונסה שוב';}
+}
+async function addApprovedGuest(phoneArg,labelArg){
+  if(!canOperateEvent()){toast('⚠ הוספת מוזמנים זמינה רק לבעל האירוע או למנהל האירוע');return false;}
+  const phoneInp=document.getElementById('approved-guest-phone');
+  const labelInp=document.getElementById('approved-guest-label');
+  const phone=(phoneArg!=null?String(phoneArg):(phoneInp?phoneInp.value:'')).trim();
+  const label=(labelArg!=null?String(labelArg):(labelInp?labelInp.value:'')).trim().slice(0,100);
+  if(!validGuestPhone(phone)){toast('⚠ נא להזין מספר טלפון נייד תקין');return false;}
+  const key=await guestPhoneKey(S.ev.code,phone);
+  const normalized=normalizeGuestPhone(phone);
+  try{
+    await _approvedRef(key).set({eventCode:S.ev.code,label:label,phoneLast4:normalized.slice(-4),
+      addedBy:(mpCurrentUser&&mpCurrentUser.uid)||null,
+      addedByRole:canOwnEvent()?'owner':'manager',createdAtMs:Date.now()});
+    toast('✓ המספר נוסף למורשים — אפשר להיכנס ולצלם מיד');
+    if(phoneArg==null&&phoneInp)phoneInp.value='';
+    if(labelArg==null&&labelInp)labelInp.value='';
+    renderApprovedGuests();
+    return true;
+  }catch(e){toast('⚠ ההוספה נכשלה — בדוק הרשאה/חיבור ונסה שוב');return false;}
+}
+async function _deleteGuestPassByKey(key){
+  const evRef=db.collection('events').doc(S.ev.code);
+  const phoneDoc=await evRef.collection('guestPhones').doc(key).get();
+  const uid=phoneDoc.exists?(phoneDoc.data()||{}).uid:null;
+  if(phoneDoc.exists)await evRef.collection('guestPhones').doc(key).delete();
+  if(uid)await evRef.collection('guestUids').doc(uid).delete();
+  return !!phoneDoc.exists;
+}
+async function removeApprovedGuestByKey(key){
+  if(!canOperateEvent()){toast('⚠ הסרת מוזמנים זמינה רק לבעל האירוע או למנהל האירוע');return false;}
+  try{
+    await _approvedRef(key).delete();
+    await _deleteGuestPassByKey(key);
+    toast('✓ הוסר מהרשימה — כניסה וצילום נוסף חסומים מיד');
+    renderApprovedGuests();
+    return true;
+  }catch(e){toast('⚠ ההסרה נכשלה — בדוק הרשאה/חיבור ונסה שוב');return false;}
+}
+async function removeApprovedGuest(phoneArg){
+  if(!canOperateEvent()){toast('⚠ הסרת מוזמנים זמינה רק לבעל האירוע או למנהל האירוע');return false;}
+  const inp=document.getElementById('approved-guest-remove-phone');
+  const phone=(phoneArg!=null?String(phoneArg):(inp?inp.value:'')).trim();
+  if(!validGuestPhone(phone)){toast('⚠ נא להזין מספר טלפון תקין להסרה');return false;}
+  const ok=await removeApprovedGuestByKey(await guestPhoneKey(S.ev.code,phone));
+  if(ok&&phoneArg==null&&inp)inp.value='';
+  return ok;
+}
+async function resetApprovedGuestByKey(key){
+  if(!canOperateEvent()){toast('⚠ איפוס קישור אורח זמין רק לבעל האירוע או למנהל האירוע');return false;}
+  try{
+    const had=await _deleteGuestPassByKey(key);
+    toast(had?'✓ הקישור אופס — האורח יכול להיכנס שוב עם אותו מספר ממכשיר חדש':'לא נמצא קישור מכשיר למספר הזה');
+    return had;
+  }catch(e){toast('⚠ האיפוס נכשל — בדוק הרשאה/חיבור ונסה שוב');return false;}
+}
+async function resetApprovedGuestBinding(phoneArg){
+  if(!canOperateEvent()){toast('⚠ איפוס קישור אורח זמין רק לבעל האירוע או למנהל האירוע');return false;}
+  const inp=document.getElementById('approved-guest-remove-phone');
+  const phone=(phoneArg!=null?String(phoneArg):(inp?inp.value:'')).trim();
+  if(!validGuestPhone(phone)){toast('⚠ נא להזין מספר טלפון תקין לאיפוס');return false;}
+  return resetApprovedGuestByKey(await guestPhoneKey(S.ev.code,phone));
+}
+// בעל האירוע או מנהל האירוע מאפסים קישור טלפון ממסך האחסון (תאימות).
+async function resetGuestPhoneBinding(){
+  if(!canOperateEvent()){toast('⚠ איפוס קישור אורח זמין רק לבעל האירוע או למנהל האירוע');return false;}
+  const inp=document.getElementById('guest-reset-phone');
+  const phone=inp?inp.value.trim():'';
+  if(!validGuestPhone(phone)){toast('⚠ נא להזין מספר טלפון תקין לאיפוס');return false;}
+  const ok=await resetApprovedGuestByKey(await guestPhoneKey(S.ev.code,phone));
+  if(ok&&inp)inp.value='';
+  return ok;
+}
+// אורח שכבר מחובר והוסר מהרשימה: בדיקה חיה לפני צילום/העלאה ובמצלמה.
+// השרת חוסם רישום תמונה בלי אישור מוזמן גם אם המסך עוקף את הבדיקה.
+function _guestApprovalCheckNeeded(){
+  return !!(S.isGuest&&!canOperateEvent()
+    &&(S._guestRevoked||S._guestApprovedKey||localGuestPass(S.ev&&S.ev.code)
+       ||S.guestPhone||localStorage.getItem('mp_guest_phone')));
+}
+async function checkGuestStillApproved(){
+  if(!S.isGuest||canOperateEvent())return true;
+  if(S._guestRevoked)return false;
+  const local=localGuestPass(S.ev&&S.ev.code);
+  let key=S._guestApprovedKey||(local&&local.phoneKey);
+  if(!key&&(S.guestPhone||localStorage.getItem('mp_guest_phone')))
+    key=await guestPhoneKey(S.ev.code,S.guestPhone||localStorage.getItem('mp_guest_phone'));
+  if(!key)return true; // טרם נקשר — claimGuestPass יבדוק את הרשימה
+  try{
+    const doc=await _approvedRef(key).get();
+    if(doc.exists)return true;
+  }catch(e){return true;} // כשל רשת לא חוסם; השרת עדיין אוכף בהעלאה
+  S._guestRevoked=true;
+  if(S.camStream){S.camStream.getTracks().forEach(t=>t.stop());S.camStream=null;}
+  toast('⚠ ההרשאה שלך לצלם באירוע הוסרה. פנה למנהל האירוע.');
+  if(S.cur==='camera'||S.cur==='gallery')nav('welcome');
+  return false;
+}
+
+async function startPhotographing(){
   const nameInp=document.getElementById('wlc-guest-name');
   const phoneInp=document.getElementById('wlc-guest-phone');
   const name=nameInp?nameInp.value.trim():'';
   const phone=phoneInp?phoneInp.value.trim():'';
   const err=document.getElementById('wlc-err');
 
-  // בעל אירוע/מנהל לא צריך שם
+  // בעל אירוע/מנהל לא צריך רישום אורח. אורח: שם חובה (מופיע בהקרנה
+  // ליד התמונה שצילם) וטלפון חובה כערך חד־ערכי לאירוע.
   if(!canOperateEvent()){
-    if(!name){
+    const showErr=(msg,inp)=>{
       if(err){
         err.style.display='flex';
         err.querySelector('.note-dot') && (err.querySelector('.note-dot').style.display='block');
-        err.childNodes[err.childNodes.length-1].textContent='נא להזין שם מלא לפני הצילום';
+        err.childNodes[err.childNodes.length-1].textContent=msg;
       }
-      if(nameInp){nameInp.scrollIntoView({behavior:'smooth',block:'center'});nameInp.focus();}
+      if(inp){inp.scrollIntoView({behavior:'smooth',block:'center'});inp.focus();}
+    };
+    if(!name){showErr('נא להזין שם מלא — השם מופיע בהקרנה ליד התמונות שצילמת',nameInp);return;}
+    if(!validGuestPhone(phone)){showErr('נא להזין מספר טלפון נייד תקין — הוא הערך החד־ערכי שלך לאירוע',phoneInp);return;}
+    const startBtn=document.getElementById('wlc-start-btn');
+    if(startBtn){startBtn.disabled=true;startBtn.textContent='⏳ בודק קישור...';}
+    try{
+      await claimGuestPass(name,phone);
+    }catch(e){
+      if(startBtn){startBtn.disabled=false;startBtn.textContent='📸 בואו נתחיל לצלם!';}
+      if(e&&e.message==='not_approved')showErr('מספר הטלפון הזה לא נמצא ברשימת המוזמנים המורשים לצלם באירוע. בקש מבעל האירוע או ממנהל האירוע להוסיף אותך.',phoneInp);
+      else if(e&&e.message==='phone_taken')showErr('מספר הטלפון הזה כבר קשור לכניסה לאירוע ממכשיר אחר. היכנס מאותו מכשיר, או בקש מבעל האירוע לאפס את הקישור.',phoneInp);
+      else if(e&&e.message==='phone_locked_device')showErr('הקישור/הסריקה במכשיר הזה כבר קשורים למספר טלפון אחר לאירוע הזה. אי אפשר להחליף מספר.',phoneInp);
+      else showErr('לא הצלחנו לקשר את מספר הטלפון לאירוע. בדוק חיבור ונסה שוב.',phoneInp);
       return;
     }
+    if(startBtn){startBtn.disabled=false;startBtn.textContent='📸 בואו נתחיל לצלם!';}
     if(err)err.style.display='none';
   }
   S.guestName=name||(DB.currentUser?.name)||'אורח';
-  S.guestPhone=phone||'';
+  S.guestPhone=canOperateEvent()?(phone||''):normalizeGuestPhone(phone);
   localStorage.setItem('mp_guest_name',S.guestName);
   localStorage.setItem('mp_guest_phone',S.guestPhone);
   if(S.isGuest)rememberGuestEvent();
@@ -5861,6 +6365,9 @@ async function startCam(){
   S.pending=0;
   capturedDataURLs=[];
   updCamUI();
+  checkGuestStillApproved();
+  if(S._guestCheckInt)clearInterval(S._guestCheckInt);
+  S._guestCheckInt=setInterval(function(){if(S.cur==='camera')checkGuestStillApproved();},15000);
   renderChatLog();
   if(S.tmrInt)clearInterval(S.tmrInt);S.tmrInt=setInterval(updCamTmr,1000);updCamTmr();
   await openCameraStream();
@@ -6217,6 +6724,7 @@ async function _fitBlobToUploadLimit(blob){
   return last;
 }
 async function takePhotoNow(){
+  if(_guestApprovalCheckNeeded()&&!(await checkGuestStillApproved()))return;
   if(!canCaptureNow()){toast('⏰ האירוע הסתיים');return;}
   if(S.photos>=getPhotoLimit()){toast('הגעת למגבלת התמונות');return;}
   if(_captureInFlight)return; // רצף לא חופף צילומים
@@ -6452,6 +6960,7 @@ window.addEventListener('online',()=>{
 });
 
 async function uploadPhoto(dataURL,meta){
+  if(_guestApprovalCheckNeeded()&&!(await checkGuestStillApproved()))return;
   // Final safety gate — single source of truth via canCaptureNow()
   if(!canCaptureNow()){
     console.warn('[MomenPix] uploadPhoto blocked — canCaptureNow()=false');
@@ -7125,6 +7634,10 @@ function stopCamera(backwards){
 
 // ── Manager Entry Functions ────────────────────────────────────
 function renderManagerEntry(){
+  // כפתור האישור תמיד מתחיל לחיץ בכניסה למסך, גם אחרי תביעה קודמת
+  // ויציאה מהחשבון באותו דף בלי טעינה מחדש.
+  const confirmBtn=document.querySelector('#mgr-confirm-card button');
+  if(confirmBtn){confirmBtn.disabled=false;confirmBtn.textContent='✓ אשר כניסה כמנהל אירוע';}
   const loginCard=document.getElementById('mgr-login-card');
   const confirmCard=document.getElementById('mgr-confirm-card');
   const statusEl=document.getElementById('mgr-entry-status');

@@ -78,9 +78,16 @@ window.__store={};window.__queries=[];
       return{data:function(){return{count:snap.docs.length};}};});}};},
     onSnapshot:function(cb,err){q.get().then(cb).catch(function(e){if(err)err(e);});return function(){};}};
     return q;}
-  function user(e){return{uid:'sim-owner',isAnonymous:false,email:e||'owner@sim.test',displayName:'Sim Owner',
-    updateProfile:function(){return Promise.resolve();},reauthenticateWithCredential:function(){return Promise.resolve();},
-    updatePassword:function(){return Promise.resolve();}};}
+  function user(e){var email=e||'owner@sim.test';
+    // כל אימייל הוא חשבון נפרד, כמו Firebase אמיתי; בעל הסימולציה נשאר sim-owner.
+    var uid=email==='owner@sim.test'?'sim-owner'
+      :'sim-user-'+email.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');
+    var u={uid:uid,isAnonymous:false,email:email,
+      displayName:email==='owner@sim.test'?'Sim Owner':email.split('@')[0],
+      updateProfile:function(p){if(p&&p.displayName)u.displayName=p.displayName;return Promise.resolve();},
+      reauthenticateWithCredential:function(){return Promise.resolve();},
+      updatePassword:function(){return Promise.resolve();}};
+    return u;}
   var a={currentUser:null,languageCode:null,
     setPersistence:function(mode){window.__authCalls.push(['persistence',mode]);return Promise.resolve();},
     onAuthStateChanged:function(cb){setTimeout(function(){cb(a.currentUser);},0);},

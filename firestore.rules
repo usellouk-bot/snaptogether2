@@ -1,4 +1,11 @@
-// MomenPix — Firestore Security Rules v3 (אבטחה, דצמבר 2026)
+// MomenPix — Firestore Security Rules v6 (אבטחה, דצמבר 2026)
+// v6: תקרה של שני מנהלי אירוע פעילים (activeManagerCount באירוע).
+// הזמנה שלישית ותביעה שלישית נדחות בשרת; ביטול מנהל מפנה מקום באותה טרנזקציה.
+// v5: רשימת מוזמנים מורשים לפי טלפון (approvedGuests, גיבוב בלבד).
+// רק מספר ברשימה יוצר אישור אורח ומצלם. בעלים ומנהל אירוע מוסיפים,
+// מסירים ומאפסים בלייב; הסרה מוחקת גם את אישור האורח וחוסמת מיד.
+// v4: כניסת אורח עם שם + טלפון חד־ערכי (guestPhones/guestUids),
+// תמונת אורח רק עם אישור אורח, שדות אישור ייצוא גלריה באירוע.
 // Deploy: Firebase Console → Firestore → Rules → Publish
 // לפני פרסום: ליצור מסמך admins/{uid של עוזי} (או custom claim admin:true),
 // אחרת מסך מנהל המערכת ייחסם. אורחים/בעלי אירוע בפיילוט לא מושפעים.
@@ -48,9 +55,60 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid))
         && get(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid)).data.active == true;
     }
+    // תקרה: מנהל אחד או שניים. המונה באירוע משתנה רק בטרנזקציית
+    // תביעה (+1) או ביטול (-1), ונבדק מול המסמכים אחרי הכתיבה.
+    function managerCountBefore(eventCode) {
+      return eventData(eventCode).get('activeManagerCount', null);
+    }
+    function managerCountAfter(eventCode) {
+      return getAfter(/databases/$(database)/documents/events/$(eventCode))
+        .data.get('activeManagerCount', null);
+    }
+    function counterIncremented(eventCode) {
+      return managerCountBefore(eventCode) is number
+        && managerCountBefore(eventCode) < 2
+        && managerCountAfter(eventCode) == managerCountBefore(eventCode) + 1;
+    }
+    function counterDecremented(eventCode, uid) {
+      return managerCountBefore(eventCode) is number
+        && managerCountBefore(eventCode) > 0
+        && managerCountAfter(eventCode) == managerCountBefore(eventCode) - 1
+        && getAfter(/databases/$(database)/documents/events/$(eventCode))
+             .data.get('lastRevokedManagerUid', null) == uid;
+    }
     function projectionOpen(eventCode) {
       return eventData(eventCode).get('projectionActive', false) == true
         && eventData(eventCode).get('projectionEnded', false) != true;
+    }
+    // אישור אורח: טלפון חד־ערכי לאירוע. guestPhones/{גיבוב טלפון} מוכיח
+    // שהמספר לא נתפס במכשיר אחר; guestUids/{uid} מוכיח שהמכשיר לא
+    // מחליף מספר. שני המסמכים נכתבים באותה טרנזקציה (getAfter).
+    function hasGuestPass(eventCode) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/events/$(eventCode)/guestUids/$(request.auth.uid))
+        // וגם עדיין ברשימת המוזמנים — הסרה באמצע אירוע חוסמת העלאה נוספת
+        && exists(/databases/$(database)/documents/events/$(eventCode)/approvedGuests/$(get(/databases/$(database)/documents/events/$(eventCode)/guestUids/$(request.auth.uid)).data.phoneKey));
+    }
+    function validApprovedGuest(data, eventCode) {
+      return data.keys().hasOnly(['eventCode','label','phoneLast4','addedBy','addedByRole','createdAtMs'])
+        && data.eventCode == eventCode
+        && data.label is string && data.label.size() <= 100
+        && data.phoneLast4 is string && data.phoneLast4.size() == 4
+        && data.addedBy == request.auth.uid
+        && data.addedByRole in ['owner','manager']
+        && data.createdAtMs is number
+        && data.createdAtMs <= request.time.toMillis() + 3600000;
+    }
+    function validGuestPass(data, eventCode) {
+      return data.keys().hasOnly(['uid','name','eventCode','createdAtMs','lastSeenAtMs','phoneKey'])
+        && data.uid == request.auth.uid
+        && data.eventCode == eventCode
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.createdAtMs is number
+        && data.createdAtMs <= request.time.toMillis() + 3600000
+        && data.createdAtMs >= request.time.toMillis() - 2592000000
+        && data.lastSeenAtMs is number
+        && data.lastSeenAtMs <= request.time.toMillis() + 3600000;
     }
     // storage של ענן בעל האירוע — צורה מדויקת, בלי סודות
     function validStorage(data) {
@@ -94,7 +152,15 @@ service cloud.firestore {
         'timezone','storage','createdWithVersion','paid','adminCreated','pilot',
         'freePlan','projectionActive','projectionEnded','projectionLayout',
         'projectionScenarioFilter','scenarios','updatedAt','deleted','photoLimit',
-        'paidAmount','aiAlbum','aiClip','aiInterest','cloud'])
+        'paidAmount','aiAlbum','aiClip','aiInterest','cloud',
+        'exportAckAt','exportAckDestination','exportAckFiles','exportDownloadedAt',
+        'activeManagerCount','lastRevokedManagerUid'])
+        && (!('activeManagerCount' in data)
+            || (data.activeManagerCount is number
+                && data.activeManagerCount >= 0 && data.activeManagerCount <= 2))
+        && (!('lastRevokedManagerUid' in data)
+            || (data.lastRevokedManagerUid is string
+                && data.lastRevokedManagerUid.size() <= 128))
         && (!('name' in data) || (data.name is string && data.name.size() <= 200))
         && (!('welcomeText' in data) || (data.welcomeText is string && data.welcomeText.size() <= 2000))
         && (!('welcomeMediaUrl' in data) || data.welcomeMediaUrl == null
@@ -154,6 +220,7 @@ service cloud.firestore {
                     && validEventFields(request.resource.data)
                     && (request.resource.data.ownerId == request.auth.uid || isAdmin())
                     && request.resource.data.get('code', eventCode) == eventCode
+                    && request.resource.data.get('activeManagerCount', 0) == 0
                     && validStorage(request.resource.data)
                     && (isAdmin()
                         || (notTrue(request.resource.data, 'paid')
@@ -187,7 +254,36 @@ service cloud.firestore {
                         && unchangedOrAbsent('storPrice')
                         && unchangedOrAbsent('photoLimit')
                         && unchangedBool('pilot')
+                        // מונה מנהלים: לא משתנה בשמירה רגילה; סנכרון ראשון
+                        // לאירוע ישן (השדה חסר) או הורדה ב-1 בביטול מנהל בלבד.
+                        && (unchanged('activeManagerCount')
+                            || !('activeManagerCount' in resource.data)
+                            || (resource.data.activeManagerCount is number
+                                && resource.data.activeManagerCount > 0
+                                && request.resource.data.activeManagerCount
+                                     == resource.data.activeManagerCount - 1
+                                && request.resource.data.diff(resource.data).affectedKeys()
+                                     .hasOnly(['activeManagerCount','lastRevokedManagerUid'])
+                                && request.resource.data.lastRevokedManagerUid is string
+                                && get(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.resource.data.lastRevokedManagerUid)).data.active == true
+                                && getAfter(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.resource.data.lastRevokedManagerUid)).data.active == false))
                         && validStorage(request.resource.data))
+                    // תביעת הזמנה: הטוען מעלה את המונה ב-1 בלבד, עד שניים,
+                    // ורק כשבאותה טרנזקציה נוצרת רשומת מנהל פעיל שלו
+                    // וההזמנה נטענת על שמו.
+                    || (isNonAnonymous()
+                        && request.resource.data.diff(resource.data).affectedKeys()
+                           .hasOnly(['activeManagerCount'])
+                        && resource.data.activeManagerCount is number
+                        && resource.data.activeManagerCount < 2
+                        && request.resource.data.activeManagerCount
+                             == resource.data.activeManagerCount + 1
+                        && existsAfter(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid))
+                        && getAfter(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid)).data.active == true
+                        && getAfter(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid)).data.inviteCode is string
+                        && existsAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(getAfter(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid)).data.inviteCode))
+                        && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(getAfter(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid)).data.inviteCode)).data.claimed == true
+                        && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(getAfter(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid)).data.inviteCode)).data.claimedBy == request.auth.uid)
                     || (isActiveManager(eventCode)
                         && managerTimeWithinBuffer()
                         && request.resource.data.diff(resource.data).affectedKeys()
@@ -205,8 +301,12 @@ service cloud.firestore {
         allow list: if isOwner(eventCode) || isAdmin();
         // בעלים/אדמין יוצרים ישירות; מוזמן יוצר את עצמו רק כחלק מטעינת
         // הזמנה תקפה באותה טרנזקציה (getAfter רואה את ההזמנה אחרי הטעינה).
-        allow create: if isOwner(eventCode) || isAdmin()
+        // כל יצירת מנהל פעיל מעלה את המונה באותה טרנזקציה, עד שניים.
+        allow create: if ((isOwner(eventCode) || isAdmin())
+                          && request.resource.data.active == true
+                          && counterIncremented(eventCode))
                       || (isNonAnonymous()
+                          && counterIncremented(eventCode)
                           && request.auth.uid == uid
                           && request.resource.data.uid == uid
                           && request.resource.data.active == true
@@ -217,8 +317,15 @@ service cloud.firestore {
                           && existsAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode))
                           && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode)).data.claimed == true
                           && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode)).data.claimedBy == uid);
-        allow update: if isOwner(eventCode) || isAdmin()
+        // ביטול מנהל פעיל מוריד את המונה באותה טרנזקציה ומפנה מקום.
+        // עדכון בלי שינוי active מותר לבעלים/אדמין כקודם.
+        allow update: if ((isOwner(eventCode) || isAdmin())
+                          && ((resource.data.active == true
+                               && request.resource.data.active == false
+                               && counterDecremented(eventCode, uid))
+                              || request.resource.data.active == resource.data.active))
                       || (isNonAnonymous()
+                          && counterIncremented(eventCode)
                           && request.auth.uid == uid
                           && resource.data.active == false
                           && request.resource.data.active == true
@@ -230,7 +337,9 @@ service cloud.firestore {
                           && existsAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode))
                           && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode)).data.claimed == true
                           && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(request.resource.data.inviteCode)).data.claimedBy == uid);
-        allow delete: if isOwner(eventCode) || isAdmin();
+        allow delete: if (isOwner(eventCode) || isAdmin())
+                      && (resource.data.active != true
+                          || counterDecremented(eventCode, uid));
       }
 
       // ── Invites ─────────────────────────────────────────────
@@ -240,6 +349,9 @@ service cloud.firestore {
         allow get: if isNonAnonymous();
         allow list: if isOwner(eventCode) || isAdmin();
         allow create: if (isOwner(eventCode) || isAdmin())
+                      // הזמנה שלישית נדחית כשכבר יש שני מנהלים פעילים.
+                      && managerCountBefore(eventCode) is number
+                      && managerCountBefore(eventCode) < 2
                       && request.resource.data.keys().hasOnly(
                            ['code','eventCode','createdBy','createdAt','claimed','claimedBy','claimedAt','expiresAt'])
                       && request.resource.data.eventCode == eventCode
@@ -252,6 +364,8 @@ service cloud.firestore {
                       && request.resource.data.expiresAt < request.time + duration.value(25, 'h');
         // טעינה חד-פעמית: רק שדות הטעינה, claimedBy חייב להיות הטוען
         allow update: if isNonAnonymous()
+                      && managerCountBefore(eventCode) is number
+                      && managerCountBefore(eventCode) < 2
                       && resource.data.claimed == false
                       && resource.data.expiresAt is timestamp
                       && resource.data.expiresAt > request.time
@@ -260,6 +374,65 @@ service cloud.firestore {
                       && request.resource.data.diff(resource.data)
                          .affectedKeys().hasOnly(['claimed','claimedBy','claimedAt']);
         allow delete: if isOwner(eventCode) || isAdmin();
+      }
+
+      // ── Approved guests (רשימת מוזמנים מורשים לפי טלפון) ───
+      // מזהה המסמך הוא גיבוב אירוע+טלפון. אורח יכול לבדוק רק מסמך
+      // ספציפי שהוא יודע את המספר שלו; רשימה מלאה רק לבעלים/מנהל/אדמין.
+      match /approvedGuests/{phoneKey} {
+        allow get: if isSignedIn();
+        allow list: if isOwner(eventCode) || isActiveManager(eventCode) || isAdmin();
+        allow create, update: if (isOwner(eventCode) || isActiveManager(eventCode) || isAdmin())
+                      && validApprovedGuest(request.resource.data, eventCode)
+                      && (isAdmin()
+                          || (isOwner(eventCode) && request.resource.data.addedByRole == 'owner')
+                          || (isActiveManager(eventCode) && request.resource.data.addedByRole == 'manager'));
+        allow delete: if isOwner(eventCode) || isActiveManager(eventCode) || isAdmin();
+      }
+
+      // ── Guest pass (טלפון חד־ערכי) ──────────────────────────
+      // מזהה המסמך הוא גיבוב של האירוע+הטלפון, לא המספר עצמו.
+      match /guestPhones/{phoneKey} {
+        allow get: if isSignedIn()
+                   && (resource.data.uid == request.auth.uid
+                       || isOwner(eventCode) || isActiveManager(eventCode) || isAdmin());
+        allow list: if isOwner(eventCode) || isActiveManager(eventCode) || isAdmin();
+        allow create: if isSignedIn()
+                      && exists(/databases/$(database)/documents/events/$(eventCode)/approvedGuests/$(phoneKey))
+                      && validGuestPass(request.resource.data, eventCode)
+                      && !('phoneKey' in request.resource.data)
+                      && existsAfter(/databases/$(database)/documents/events/$(eventCode)/guestUids/$(request.auth.uid))
+                      && getAfter(/databases/$(database)/documents/events/$(eventCode)/guestUids/$(request.auth.uid)).data.phoneKey == phoneKey;
+        allow update: if isSignedIn()
+                      && resource.data.uid == request.auth.uid
+                      && request.resource.data.diff(resource.data)
+                         .affectedKeys().hasOnly(['name','lastSeenAtMs'])
+                      && request.resource.data.name is string
+                      && request.resource.data.name.size() > 0
+                      && request.resource.data.name.size() <= 100;
+        allow delete: if isOwner(eventCode) || isActiveManager(eventCode) || isAdmin();
+      }
+      match /guestUids/{uid} {
+        allow get: if isSignedIn()
+                   && (request.auth.uid == uid || isOwner(eventCode) || isActiveManager(eventCode) || isAdmin());
+        allow list: if isOwner(eventCode) || isActiveManager(eventCode) || isAdmin();
+        allow create: if isSignedIn()
+                      && request.auth.uid == uid
+                      && exists(/databases/$(database)/documents/events/$(eventCode)/approvedGuests/$(request.resource.data.phoneKey))
+                      && validGuestPass(request.resource.data, eventCode)
+                      && request.resource.data.phoneKey is string
+                      && request.resource.data.phoneKey.size() <= 80
+                      && existsAfter(/databases/$(database)/documents/events/$(eventCode)/guestPhones/$(request.resource.data.phoneKey))
+                      && getAfter(/databases/$(database)/documents/events/$(eventCode)/guestPhones/$(request.resource.data.phoneKey)).data.uid == uid;
+        allow update: if isSignedIn()
+                      && request.auth.uid == uid
+                      && resource.data.uid == uid
+                      && request.resource.data.diff(resource.data)
+                         .affectedKeys().hasOnly(['name','lastSeenAtMs'])
+                      && request.resource.data.name is string
+                      && request.resource.data.name.size() > 0
+                      && request.resource.data.name.size() <= 100;
+        allow delete: if isOwner(eventCode) || isActiveManager(eventCode) || isAdmin();
       }
 
       // ── Photos ──────────────────────────────────────────────
@@ -283,6 +456,12 @@ service cloud.firestore {
         // (פיילוט / משולם / נוצר ע"י אדמין), URL https בלבד
         allow create: if isSignedIn()
                       && request.resource.data.uploaderUid == request.auth.uid
+                      // אורח מצלם רק עם אישור אורח (שם + טלפון חד־ערכי);
+                      // בעלים/מנהל/אדמין פטורים. שם המעלה חובה — מופיע בהקרנה.
+                      && (isOwner(eventCode) || isActiveManager(eventCode)
+                          || isAdmin() || hasGuestPass(eventCode))
+                      && request.resource.data.uploaderName is string
+                      && request.resource.data.uploaderName.size() > 0
                       && request.resource.data.keys().hasOnly(
                            ['url','cloudUrl','uploaderName','uploaderUid','capturedAt',
                             'uploadedAt','uploadedAtMs','type','scenarioId','scenarioName',

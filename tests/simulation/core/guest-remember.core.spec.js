@@ -20,8 +20,13 @@ function eventDoc(page, ended) {
       startTime: '00:00', endTime: '23:59', pilot: true, ownerId: 'someone-else',
       storage: { provider: 'cloudinary', cloudName: 'x', uploadPreset: 'y', folder: 'momenpix' } };
     localStorage.setItem('mp_guest_event', JSON.stringify({
-      code: 'EVGUEST1', name: 'אירוע אורח', guestName: 'אורח בדיקה', guestPhone: '', savedAt: Date.now() }));
+      code: 'EVGUEST1', name: 'אירוע אורח', guestName: 'אורח בדיקה', guestPhone: '050-1234567', savedAt: Date.now() }));
     localStorage.setItem('mp_guest_name', 'אורח בדיקה');
+    localStorage.setItem('mp_guest_phone', '0501234567');
+    window.__store = window.__store || {};
+    window.__store['events/EVGUEST1/approvedGuests/ph_4e68ac7e32c30c0a0a2a1052753123b8d6cde4a39e8e04e39c36d070e253b620'] =
+      { eventCode: 'EVGUEST1', label: 'אורח בדיקה', phoneLast4: '4567',
+        addedBy: 'someone-else', addedByRole: 'owner', createdAtMs: Date.now() };
   }, ended);
 }
 
