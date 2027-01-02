@@ -56,6 +56,7 @@ beforeEach(async () => {
       cameras: 5, storageGB: 5, projectionActive: false,
       storage: { provider:'cloudinary', cloudName:'sim', uploadPreset:'sim-preset', folder:'sim-folder' },
       startMs: Date.now() - 3600000, endMs: Date.now() + 4 * 3600000,
+      originalStartMs: Date.now() - 3600000, originalEndMs: Date.now() + 4 * 3600000,
       activeManagerCount: 1, // מנהל פעיל אחד seeded למטה; תקרה שניים
     });
     // Seed admin-by-document (console-created in production)

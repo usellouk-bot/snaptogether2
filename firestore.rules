@@ -184,11 +184,12 @@ service cloud.firestore {
     // הסיום שקבע + שעתיים. אין שעתיים לפני ההתחלה, אין פטור
     // לבעלים/מנהל/אדמין, ובלי זמני אירוע בשרת — סגור (fail-closed).
     function uploadWindowOpen(eventCode) {
-      return eventData(eventCode).get('startMs', null) is number
-            && eventData(eventCode).get('endMs', null) is number
-            && eventData(eventCode).endMs > eventData(eventCode).startMs
-            && request.time.toMillis() >= eventData(eventCode).startMs
-            && request.time.toMillis() <= eventData(eventCode).endMs + 7200000;
+      let ev = eventData(eventCode);
+      return ev.get('startMs', null) is number
+            && ev.get('endMs', null) is number
+            && ev.endMs > ev.startMs
+            && request.time.toMillis() >= ev.startMs
+            && request.time.toMillis() <= ev.endMs + 7200000;
     }
     // צורת חלון תקינה: אם יש זמנים הם מספרים, סיום אחרי התחלה,
     // משך סביר (עד 31 יום). חסר = אירוע ישן, חלון הצילום סגור לו.
@@ -209,13 +210,14 @@ service cloud.firestore {
     // תמונה נרשמת רק מהענן של בעל האירוע עצמו, בסוג המשאב הנכון.
     // בלי storage באירוע — שום URL לא מתקבל (אין נפילה לענן אחר).
     function photoUrlInEventCloud(url, eventCode, type) {
-      return eventData(eventCode).get('storage', null) is map
-        && eventData(eventCode).storage.get('provider', '') == 'cloudinary'
-        && eventData(eventCode).storage.get('cloudName', '') is string
-        && eventData(eventCode).storage.cloudName.matches('^[A-Za-z0-9][A-Za-z0-9_-]*$')
+      let ev = eventData(eventCode);
+      return ev.get('storage', null) is map
+        && ev.storage.get('provider', '') == 'cloudinary'
+        && ev.storage.get('cloudName', '') is string
+        && ev.storage.cloudName.matches('^[A-Za-z0-9][A-Za-z0-9_-]*$')
         && url is string
         && url.matches('https://res[.]cloudinary[.]com/'
-             + eventData(eventCode).storage.cloudName
+             + ev.storage.cloudName
              + (type == 'video' ? '/video/upload/.+' : '/image/upload/.+'));
     }
     // צ'אט: רק מי שמורשה באירוע — בעלים, מנהל פעיל, אדמין, אורח עם אישור.
