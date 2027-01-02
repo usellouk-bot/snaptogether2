@@ -1,4 +1,14 @@
-// MomenPix — Firestore Security Rules v6 (אבטחה, דצמבר 2026)
+// MomenPix — Firestore Security Rules v7 (אבטחה, ינואר 2027)
+// v7: סגירת חורי פיילוט — תמונה נרשמת רק אם ה-URL בענן Cloudinary של
+// בעל האירוע עצמו (לא כל ענן), צ'אט רק לבעלים/מנהל/אורח מורשה עם
+// תפקיד אמיתי, חלון צילום אחד מדויק — מההתחלה שבעל האירוע קבע עד
+// הסיום שקבע + שעתיים, לכולם בלי פטורים — ויצירת
+// אירוע בידי בעלים רק עם ענן מחובר. בלי ענן בעלים אין רישום תמונה.
+// מגבלה כנה: העלאה ישירה ל-Cloudinary עם preset Unsigned לא ניתנת
+// לחסימה מהשרת הזה — מי שמחזיק קישור רואה cloudName+preset ויכול
+// להעלות ישירות לענן הבעלים. הסגירה המלאה דורשת שרת חתימה. ההקטנה:
+// preset ייעודי מוגבל לאירוע + מחיקתו מיד אחרי האירוע (הנחיה באפליקציה).
+// v6: תקרה של שני מנהלי אירוע פעילים (activeManagerCount באירוע).
 // v6: תקרה של שני מנהלי אירוע פעילים (activeManagerCount באירוע).
 // הזמנה שלישית ותביעה שלישית נדחות בשרת; ביטול מנהל מפנה מקום באותה טרנזקציה.
 // v5: רשימת מוזמנים מורשים לפי טלפון (approvedGuests, גיבוב בלבד).
@@ -170,22 +180,66 @@ service cloud.firestore {
         && (!('welcomeMediaType' in data) || data.welcomeMediaType in ['image','video'])
         && (!('scenarios' in data) || (data.scenarios is list && data.scenarios.size() <= 2));
     }
+    // חלון זמן אחד מדויק בכל מקום: מההתחלה שבעל האירוע קבע עד
+    // הסיום שקבע + שעתיים. אין שעתיים לפני ההתחלה, אין פטור
+    // לבעלים/מנהל/אדמין, ובלי זמני אירוע בשרת — סגור (fail-closed).
     function uploadWindowOpen(eventCode) {
-      return isOwner(eventCode) || isActiveManager(eventCode) || isAdmin()
-        || !(eventData(eventCode).get('startMs', null) is number)
-        || !(eventData(eventCode).get('endMs', null) is number)
-        || (request.time.toMillis() >= eventData(eventCode).startMs - 7200000
-            && request.time.toMillis() <= eventData(eventCode).endMs + 604800000);
+      return eventData(eventCode).get('startMs', null) is number
+            && eventData(eventCode).get('endMs', null) is number
+            && eventData(eventCode).endMs > eventData(eventCode).startMs
+            && request.time.toMillis() >= eventData(eventCode).startMs
+            && request.time.toMillis() <= eventData(eventCode).endMs + 7200000;
     }
-    function managerTimeWithinBuffer() {
-      return !(resource.data.get('originalStartMs', null) is number)
-        || !(resource.data.get('originalEndMs', null) is number)
-        || !(request.resource.data.get('startMs', null) is number)
-        || !(request.resource.data.get('endMs', null) is number)
-        || (request.resource.data.startMs >= resource.data.originalStartMs - 7200000
-            && request.resource.data.startMs <= resource.data.originalStartMs + 7200000
-            && request.resource.data.endMs >= resource.data.originalEndMs - 7200000
-            && request.resource.data.endMs <= resource.data.originalEndMs + 7200000);
+    // צורת חלון תקינה: אם יש זמנים הם מספרים, סיום אחרי התחלה,
+    // משך סביר (עד 31 יום). חסר = אירוע ישן, חלון הצילום סגור לו.
+    function validEventWindow(data) {
+      return (!(data.get('startMs', null) is number)
+                && !(data.get('endMs', null) is number)
+                || (data.get('startMs', null) is number
+                    && data.get('endMs', null) is number
+                    && data.endMs > data.startMs
+                    && data.endMs - data.startMs <= 2678400000))
+        && (!(data.get('originalStartMs', null) is number)
+                && !(data.get('originalEndMs', null) is number)
+                || (data.get('originalStartMs', null) is number
+                    && data.get('originalEndMs', null) is number
+                    && data.originalEndMs > data.originalStartMs
+                    && data.originalEndMs - data.originalStartMs <= 2678400000));
+    }
+    // תמונה נרשמת רק מהענן של בעל האירוע עצמו, בסוג המשאב הנכון.
+    // בלי storage באירוע — שום URL לא מתקבל (אין נפילה לענן אחר).
+    function photoUrlInEventCloud(url, eventCode, type) {
+      return eventData(eventCode).get('storage', null) is map
+        && eventData(eventCode).storage.get('provider', '') == 'cloudinary'
+        && eventData(eventCode).storage.get('cloudName', '') is string
+        && eventData(eventCode).storage.cloudName.matches('^[A-Za-z0-9][A-Za-z0-9_-]*$')
+        && url is string
+        && url.matches('https://res[.]cloudinary[.]com/'
+             + eventData(eventCode).storage.cloudName
+             + (type == 'video' ? '/video/upload/.+' : '/image/upload/.+'));
+    }
+    // צ'אט: רק מי שמורשה באירוע — בעלים, מנהל פעיל, אדמין, אורח עם אישור.
+    function canChat(eventCode) {
+      return isOwner(eventCode) || isActiveManager(eventCode)
+        || isAdmin() || hasGuestPass(eventCode);
+    }
+    function chatRoleMatches(eventCode, role) {
+      return (role == 'owner' && isOwner(eventCode))
+        || (role == 'manager' && isActiveManager(eventCode))
+        || (role == 'admin' && isAdmin())
+        || (role == 'guest' && hasGuestPass(eventCode)
+            && !isOwner(eventCode) && !isActiveManager(eventCode));
+    }
+    // מנהל משנה זמנים רק בתוך הזמנים המקוריים שבעל האירוע קבע:
+    // לא מקדים התחלה, לא דוחה סיום. בלי מקור בשרת — סגור.
+    function managerTimeWithinOriginal() {
+      return resource.data.get('originalStartMs', null) is number
+        && resource.data.get('originalEndMs', null) is number
+        && request.resource.data.get('startMs', null) is number
+        && request.resource.data.get('endMs', null) is number
+        && request.resource.data.startMs >= resource.data.originalStartMs
+        && request.resource.data.endMs <= resource.data.originalEndMs
+        && request.resource.data.endMs > request.resource.data.startMs;
     }
 
     // ── Admins (נכתב רק מהקונסול/שרת) ────────────────────────
@@ -222,8 +276,12 @@ service cloud.firestore {
                     && request.resource.data.get('code', eventCode) == eventCode
                     && request.resource.data.get('activeManagerCount', 0) == 0
                     && validStorage(request.resource.data)
+                    && validEventWindow(request.resource.data)
                     && (isAdmin()
-                        || (notTrue(request.resource.data, 'paid')
+                        || (request.resource.data.get('startMs', null) is number
+                            && request.resource.data.get('endMs', null) is number
+                            && request.resource.data.get('storage', null) is map
+                            && notTrue(request.resource.data, 'paid')
                             && notTrue(request.resource.data, 'adminCreated')
                             && notTrue(request.resource.data, 'createdByAdmin')
                             // מכסות פיילוט בלבד מהלקוח; חבילות בתשלום ייקבעו בשרת בעתיד
@@ -267,7 +325,8 @@ service cloud.firestore {
                                 && request.resource.data.lastRevokedManagerUid is string
                                 && get(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.resource.data.lastRevokedManagerUid)).data.active == true
                                 && getAfter(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.resource.data.lastRevokedManagerUid)).data.active == false))
-                        && validStorage(request.resource.data))
+                        && validStorage(request.resource.data)
+                        && validEventWindow(request.resource.data))
                     // תביעת הזמנה: הטוען מעלה את המונה ב-1 בלבד, עד שניים,
                     // ורק כשבאותה טרנזקציה נוצרת רשומת מנהל פעיל שלו
                     // וההזמנה נטענת על שמו.
@@ -285,7 +344,7 @@ service cloud.firestore {
                         && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(getAfter(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid)).data.inviteCode)).data.claimed == true
                         && getAfter(/databases/$(database)/documents/events/$(eventCode)/invites/$(getAfter(/databases/$(database)/documents/events/$(eventCode)/managers/$(request.auth.uid)).data.inviteCode)).data.claimedBy == request.auth.uid)
                     || (isActiveManager(eventCode)
-                        && managerTimeWithinBuffer()
+                        && managerTimeWithinOriginal()
                         && request.resource.data.diff(resource.data).affectedKeys()
                            .hasOnly(['date','startTime','endTime','startMs','endMs','updatedAt',
                                      'projectionLayout','projectionScenarioFilter',
@@ -467,12 +526,25 @@ service cloud.firestore {
                             'uploadedAt','uploadedAtMs','type','scenarioId','scenarioName',
                             'hiddenFromProjection','captureId','captureMethod','deviceType'])
                       && request.resource.data.url is string
-                      && request.resource.data.url.matches('https://res[.]cloudinary[.]com/.+')
                       && request.resource.data.url.size() <= 2048
+                      && photoUrlInEventCloud(request.resource.data.url, eventCode,
+                           request.resource.data.get('type', 'image'))
                       && (!('cloudUrl' in request.resource.data)
                           || (request.resource.data.cloudUrl is string
-                              && request.resource.data.cloudUrl.matches('https://res[.]cloudinary[.]com/.+')
-                              && request.resource.data.cloudUrl.size() <= 2048))
+                              && request.resource.data.cloudUrl.size() <= 2048
+                              && photoUrlInEventCloud(request.resource.data.cloudUrl, eventCode,
+                                   request.resource.data.get('type', 'image'))))
+                      && (!('capturedAt' in request.resource.data)
+                          || (request.resource.data.capturedAt is string
+                              && request.resource.data.capturedAt.size() <= 64))
+                      && (!('uploadedAt' in request.resource.data)
+                          || request.resource.data.uploadedAt is number)
+                      && (!('captureMethod' in request.resource.data)
+                          || (request.resource.data.captureMethod is string
+                              && request.resource.data.captureMethod.size() <= 40))
+                      && (!('deviceType' in request.resource.data)
+                          || (request.resource.data.deviceType is string
+                              && request.resource.data.deviceType.size() <= 40))
                       && (!('type' in request.resource.data)
                           || request.resource.data.type in ['image','video'])
                       && (!('uploaderName' in request.resource.data)
@@ -523,8 +595,9 @@ service cloud.firestore {
 
       // ── Messages (צ׳אט אירוע) ───────────────────────────────
       match /messages/{messageId} {
-        allow get, list: if isSignedIn();
-        allow create: if isSignedIn()
+        allow get, list: if isSignedIn() && canChat(eventCode);
+        allow create: if isSignedIn() && canChat(eventCode)
+                      && chatRoleMatches(eventCode, request.resource.data.senderRole)
                       && request.resource.data.keys().hasOnly(
                            ['text','senderUid','senderName','senderRole','createdAtMs','createdAt'])
                       && request.resource.data.senderUid == request.auth.uid
@@ -533,7 +606,7 @@ service cloud.firestore {
                       && request.resource.data.text.size() <= 500
                       && request.resource.data.senderName is string
                       && request.resource.data.senderName.size() <= 100
-                      && request.resource.data.senderRole in ['owner','manager','guest','admin','registered','anonymous']
+                      && request.resource.data.senderRole in ['owner','manager','guest','admin']
                       && request.resource.data.createdAtMs is number
                       && request.resource.data.createdAtMs <= request.time.toMillis() + 3600000
                       && request.resource.data.createdAtMs >= request.time.toMillis() - 86400000

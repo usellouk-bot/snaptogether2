@@ -855,25 +855,52 @@ check('ST-CLOUD-005: submitCreate בודק חיבור ושומר storage',
   })());
 check('ST-CLOUD-006: hydrate טוען storage מ-Firestore',
   html.includes('S.ev=Object.assign({},fbEv') && html.includes('S.scList=S.ev.scenarios'));
-check('ST-CLOUD-007: העלאת תמונה משתמשת בענן האירוע עם fallback',
+check('ST-CLOUD-007: העלאת תמונה רק לענן בעל האירוע, בלי נפילה לענן Momenpix',
   (() => {
     const idx = html.indexOf('async function uploadToCloudinary(');
     const next = html.indexOf('\nasync function ', idx + 1);
     const block = html.slice(idx, next > idx ? next : idx + 4000);
     return block.includes('resolveEventStorage(eventCode,explicitStorage)')
+      && block.includes('if(!storage)return null;')
       && block.includes('cloudinaryUpload({')
-      && html.includes('storage?storage.uploadPreset:UPLOAD_PRESET')
-      && html.includes('storage?storage.cloudName:CLOUD_NAME');
+      && !html.includes('storage?storage.uploadPreset:UPLOAD_PRESET')
+      && !html.includes('storage?storage.cloudName:CLOUD_NAME')
+      && html.includes('if(!validEventStorage(storage))return null;');
   })());
-check('ST-CLOUD-008: העלאת וידאו משתמשת בענן האירוע עם fallback',
+check('ST-CLOUD-008: העלאת וידאו רק לענן בעל האירוע, בלי נפילה',
   (() => {
     const idx = html.indexOf('async function uploadVideoToCloudinary(');
     const next = html.indexOf('\n// ', idx + 1);
     const block = html.slice(idx, next > idx ? next : idx + 1500);
     return block.includes('resolveEventStorage(eventCode,explicitStorage)')
-      && block.includes('cloudinaryUpload({')
-      && html.includes('storage?storage.cloudName:CLOUD_NAME');
+      && block.includes('if(!storage)return null;')
+      && block.includes('cloudinaryUpload({');
   })());
+check('ST-CLOUD-018: אזהרת preset ייעודי ומחיקה אחרי האירוע ביצירה ובעריכה',
+  (html.match(/הרשאה ייעודית רק לאירוע הזה/g) || []).length >= 2
+  && (html.match(/מחק אותה מיד אחרי האירוע/g) || []).length >= 2);
+check('ST-CLOUD-019: תור בלי ענן בעלים לא מעלה ומודיע מפורשות',
+  html.includes('לאירוע הזה לא חובר ענן של בעל האירוע')
+  && html.includes('validEventStorage(fbEv.storage)'));
+check('ST-SEC-V7-001: rules — תמונה רק מענן בעל האירוע, בלי ענן אין רישום',
+  rules.includes('function photoUrlInEventCloud(url, eventCode, type)')
+  && rules.includes("eventData(eventCode).storage.cloudName")
+  && !rules.includes("url.matches('https://res[.]cloudinary[.]com/.+')"));
+check('ST-SEC-V7-002: rules — צ׳אט רק למורשים עם תפקיד אמיתי',
+  rules.includes('function canChat(eventCode)')
+  && rules.includes('function chatRoleMatches(eventCode, role)')
+  && rules.includes('allow get, list: if isSignedIn() && canChat(eventCode);')
+  && !rules.includes("'registered','anonymous'"));
+check('ST-SEC-V7-003: rules — חלון אחד מדויק: התחלה עד סיום+שעתיים, בלי הקדמה ובלי פטורים',
+  rules.includes('request.time.toMillis() >= eventData(eventCode).startMs')
+  && rules.includes('eventData(eventCode).endMs + 7200000')
+  && !rules.includes('startMs - 7200000')
+  && !rules.includes('604800000')
+  && (()=>{const i=rules.indexOf('function uploadWindowOpen');
+      const block=rules.slice(i,rules.indexOf('}',i));
+      return !block.includes('isOwner')&&!block.includes('isAdmin')&&!block.includes('isActiveManager');})());
+check('ST-SEC-V7-004: rules — יצירת אירוע בידי בעלים רק עם ענן מחובר',
+  rules.includes("request.resource.data.get('storage', null) is map"));
 check('ST-CLOUD-009: תור IndexedDB שומר storage של האירוע',
   html.includes('storage:(S.ev&&S.ev.code===eventCode)?(S.ev.storage||null)'));
 check('ST-CLOUD-010: העלאה חוזרת מהתור מעבירה storage',
@@ -886,7 +913,7 @@ check('ST-CLOUD-013: rules מאמתים צורת storage ביצירה ובעדכ
   rules.includes('function validStorage(data)') && (rules.match(/validStorage\(request\.resource\.data\)/g) || []).length >= 2);
 check('ST-CLOUD-014: rules — מנהל מוגבל לזמנים/הקרנה בלבד (לא storage/paid)',
   rules.includes("'projectionActive','projectionEnded']));")
-  && rules.includes('managerTimeWithinBuffer()')
+  && rules.includes('managerTimeWithinOriginal()')
   && !rules.includes("'storage','date'"));
 check('ST-CLOUD-015: אין API secret בשדות האחסון',
   !html.includes('storage.apiSecret') && !rules.includes("'apiSecret'"));
@@ -1252,7 +1279,7 @@ check('ST-GUEST-002: כפתור מסך בית עם ניסוח רק קישור, �
   && html.includes('זה רק קישור על מסך הבית, לא מוריד אפליקציה')
   && html.includes('beforeinstallprompt'));
 check('ST-GUEST-003: אירוע שהסתיים חסום לצילום ומוצג לאורח',
-  html.includes('function guestEventEnded()') && html.includes('האירוע הסתיים — הצילום סגור')
+  html.includes('function guestEventEnded(nowMs)') && html.includes('האירוע הסתיים — הצילום סגור')
   && fs.existsSync(path.join(__dirname, 'simulation', 'core', 'guest-remember.core.spec.js')));
 
 
@@ -1319,6 +1346,62 @@ check('ST-LIVE-001: מצב הקרנה במכשיר חדש משוחזר מהשר�
 check('ST-MGR-003: כפתור אישור מנהל מופעל מחדש אחרי תביעה ובכניסה למסך',
   html.includes('כפתור האישור תמיד מתחיל לחיץ בכניסה למסך')
   && html.includes('תמיד מחזירים את הכפתור למצב לחיץ'));
+
+// ── אזהרת רשימה ריקה + דרך פעולה לאורח (פיילוט 17.1.2027) ──
+check('ST-GUEST-008: באנר בולט בראש s-guests עם הטקסט המדויק, לפני טופס ההוספה',
+  html.includes('id="guests-empty-banner"')
+  && html.includes('עצור — הרשימה ריקה, אף אורח לא יוכל לצלם. הקישור והברקוד לבדם לא מספיקים. הוסף כאן שם ומספר נייד של כל מי שמורשה לצלם, ורק אז שלח קישור/ברקוד. כבר באמצע אירוע? הוסף מספר, זה חל מיד, האורח נשאר באותו מסך ולוחץ שוב בואו נתחיל לצלם בלי לסרוק מחדש.')
+  && html.indexOf('id="guests-empty-banner"') < html.indexOf('id="approved-guest-label"')
+  && html.indexOf('id="guests-empty-banner"') < html.indexOf('id="approved-guests-list"'));
+check('ST-GUEST-009: אזהרה קצרה בשיתוף ובמסך מנהל רק כשאומת 0 מורשים, כשל רשת בלי אזהרת שווא',
+  html.includes('id="share-empty-guests-warn"')
+  && html.includes('id="mgrdash-empty-guests-warn"')
+  && html.includes('async function _approvedGuestsEmptyState(')
+  && html.includes('return n===0;')
+  && html.includes('catch(e){return null;}')
+  && html.includes("empty===true?'block':'none'")
+  && html.includes("_refreshEmptyGuestsWarn('share-empty-guests-warn')")
+  && html.includes("_refreshEmptyGuestsWarn('mgrdash-empty-guests-warn')"));
+check('ST-GUEST-010: דחיית אורח עם 3 צעדים בשורות נפרדות, בלי לערבב phone_taken/phone_locked_device',
+  html.includes('const GUEST_NOT_APPROVED_LINES=[')
+  && html.includes('1. בדוק שהמספר נכון, או נסה מספר נייד אחר שברשותך.')
+  && html.includes('2. פנה למנהל האירוע, אמור את השם ומספר הנייד שהזנת כאן, ובקש שיוסיף אותך למוזמנים המורשים.')
+  && html.includes('3. הישאר במסך הזה ולחץ שוב ״בואו נתחיל לצלם״ — ההוספה חלה מיד ואין צורך לסרוק מחדש.')
+  && html.includes("showErr(GUEST_NOT_APPROVED_LINES,phoneInp)")
+  && html.includes('מספר הטלפון הזה כבר קשור לכניסה לאירוע ממכשיר אחר')
+  && html.includes('הקישור/הסריקה במכשיר הזה כבר קשורים למספר טלפון אחר'));
+check('ST-GUEST-011: הסרה באמצע אירוע — הודעה קבועה במסך האורח עם דרך פעולה, לא רק toast',
+  html.includes('id="wlc-revoked"')
+  && html.includes('const GUEST_REVOKED_LINES=[')
+  && html.includes('ההרשאה שלך לצלם באירוע הוסרה, ולכן הצילום חסום כרגע.')
+  && html.includes('function _showGuestRevokedBanner(')
+  && html.includes('_syncGuestRevokedBanner();')); 
+
+// ── חלון זמן אחד + הסתרת תצוגה לפיילוט (2027-01-02) ──
+console.log('\n[חלון זמן אחד ופיילוט]');
+check('ST-WIN-001: מסך — חלון אחד, בלי prevDate ובלי פטור בעלים',
+  html.includes('function eventCaptureWindow(ev)')
+  && html.includes('function eventWindowState(ev,nowMs)')
+  && !html.includes('prevDate')
+  && (()=>{const i=html.indexOf('function isEventActive(');
+      const block=html.slice(i,html.indexOf('function saveCameraSettings',i));
+      return !block.includes('isEventOwner')&&!block.includes('scenarios');})());
+check('ST-WIN-002: תור העלאה חסום מחוץ לחלון, בלי קובץ יתום בענן',
+  html.includes('שער חלון זמן לתור')
+  && html.includes('eventStartMs:(eventCaptureWindow(S.ev)||{}).startMs||null'));
+check('ST-WIN-003: מנהל רק בתוך הזמנים המקוריים, במסך ובשרת',
+  html.includes('רק בתוך הזמנים המקוריים שבעל האירוע קבע')
+  && rules.includes('function managerTimeWithinOriginal()')
+  && !rules.includes('originalStartMs - 7200000')
+  && !rules.includes('originalEndMs + 7200000'));
+check('ST-WIN-004: בדיקות גבול אמיתיות קיימות ומחשבות זמן',
+  fs.existsSync(path.join(__dirname,'event-window.test.js'))
+  && fs.readFileSync(path.join(__dirname,'event-window.test.js'),'utf8').includes('end + 2 * H + 1'));
+check('ST-PILOT-001: מסכי מחיר/AI/ענן/אלבום/קליפ מוסתרים לפיילוט, הקוד נשמר',
+  html.includes("const PILOT_HIDDEN_SCREENS=['package','ai_package','payment','cloud','album','clip']")
+  && (html.match(/data-pilot-hidden="1"/g)||[]).length>=3
+  && html.includes('function renderPkg()') && html.includes('function renderAlbum()')
+  && html.includes('function renderClip()') && html.includes('function renderCloud()'));
 
 const total = passed + failed;
 console.log('\n' + '─'.repeat(44));

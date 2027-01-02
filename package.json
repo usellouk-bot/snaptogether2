@@ -5,9 +5,10 @@
     "test:static": "node tests/check-index.js",
     "test:rules": "jest tests/firestore-rules.test.js --testTimeout=30000",
     "test:ui": "playwright test tests/ui.spec.js --config=playwright.config.js",
-    "test": "npm run test:static && npm run test:rules && npm run test:ui",
+    "test": "npm run test:static && npm run test:window && npm run test:rules && npm run test:ui",
     "test:world": "playwright test tests/simulation/core/simulation-world.core.spec.js -c playwright.simulation.config.js",
-    "test:simulation": "playwright test tests/simulation/core/ -c playwright.simulation.config.js"
+    "test:simulation": "playwright test tests/simulation/core/ -c playwright.simulation.config.js",
+    "test:window": "node tests/event-window.test.js"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.0",

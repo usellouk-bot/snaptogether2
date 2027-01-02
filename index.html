@@ -771,6 +771,12 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
 .note-warn{background:rgba(255,59,92,0.08);border:1px solid rgba(255,59,92,0.25);color:rgba(255,120,140,0.95);}
 .note-amber{background:rgba(255,184,0,0.08);border:1px solid rgba(255,184,0,0.25);color:rgba(255,200,60,0.95);}
 .note-dot{width:6px;height:6px;border-radius:50%;background:currentColor;flex-shrink:0;}
+/* אזהרת רשימת מורשים ריקה — בולטת, לא טקסט קטן בתחתית */
+.empty-guests-banner{display:none;margin:0 18px 12px;padding:14px 16px;border-radius:var(--r2);background:rgba(255,59,92,0.16);border:2px solid rgba(255,59,92,0.65);color:#ffd7de;font-size:15px;font-weight:700;line-height:1.8;text-align:right;direction:rtl;}
+.empty-guests-warn{display:none;margin:0 18px 12px;padding:12px 14px;border-radius:var(--r2);background:rgba(255,184,0,0.14);border:2px solid rgba(255,184,0,0.6);color:#ffe1a1;font-size:14px;font-weight:700;line-height:1.7;text-align:right;direction:rtl;}
+/* הודעות אורח רב־שורתיות: שורה נפרדת לכל צעד, קריא RTL */
+.guest-msg-lines{direction:rtl;text-align:right;line-height:1.8;font-size:13px;}
+.guest-msg-lines>div{margin:2px 0;}
 .toast{position:fixed;bottom:100px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--dark4);border:1px solid var(--neon);color:var(--text1);padding:10px 20px;border-radius:var(--r4);font-size:13px;font-weight:500;z-index:9999;white-space:nowrap;opacity:0;transition:all 0.3s;pointer-events:none;box-shadow:var(--glow);}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 .lightbox{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.97);z-index:9995;align-items:center;justify-content:center;flex-direction:column;gap:16px;}
@@ -1147,6 +1153,7 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
         <div><b style="color:var(--neon);">1.</b> פתח חשבון חינמי ב־Cloudinary <a href="https://cloudinary.com/users/register_free" target="_blank" rel="noopener" style="color:var(--neon);">מכאן</a></div>
         <div><b style="color:var(--neon);">2.</b> העתק את <span dir="ltr">Cloud name</span> מהמסך הראשי</div>
         <div><b style="color:var(--neon);">3.</b> צור הרשאת העלאה <a href="https://console.cloudinary.com/settings/upload" target="_blank" rel="noopener" style="color:var(--neon);">מכאן</a> — בחר <span dir="ltr">Unsigned</span> והעתק את שמה</div>
+        <div style="font-size:11px;color:var(--text3);line-height:1.6;">חשוב: צור הרשאה ייעודית רק לאירוע הזה, הגבל אותה לתמונות/וידאו ולתיקייה אחת אם Cloudinary מאפשר, ומחק אותה מיד אחרי האירוע. כל מי שיש לו את קישור האירוע יכול לראות את שם הענן וההרשאה ולהעלות ישירות לענן שלך עד המחיקה — המחיקה היא המנעול.</div>
       </div>
       <div class="field"><label>שם הענן</label><input id="c-cloud-name" dir="ltr" placeholder="my-cloud-name" autocomplete="off" oninput="cloudFieldsChanged()"/></div>
       <div class="field"><label>שם הרשאת ההעלאה</label><input id="c-upload-preset" dir="ltr" placeholder="momenpix" autocomplete="off" oninput="cloudFieldsChanged()"/></div>
@@ -1218,6 +1225,7 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
 <div class="screen" id="s-share">
   <div class="topbar"><button class="back-btn" onclick="back()">‹</button><div class="topbar-title">שיתוף האירוע</div><button class="home-btn" onclick="home()">⌂</button></div>
   <div class="scroll" style="padding:16px 0 80px;">
+    <div id="share-empty-guests-warn" class="empty-guests-warn" role="alert" data-testid="share-empty-guests-warn">⚠ עצור — רשימת המורשים ריקה, אף אורח לא יוכל לצלם מהקישור או מהברקוד. הוסף שם ומספר נייד ב״מוזמנים מורשים לצלם״ ורק אז שלח קישור.</div>
     <div class="card card-neon">
       <div class="card-label neon">האירוע שלך</div>
       <!-- FIX: Event name displayed correctly -->
@@ -1283,7 +1291,7 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
 <div class="screen" id="s-edit_event">
   <div class="topbar"><button class="back-btn" onclick="back()">‹</button><div class="topbar-title">עריכת אירוע</div><button class="home-btn" onclick="home()">⌂</button></div>
   <div class="scroll" style="padding:16px 0 80px;">
-    <div class="note note-amber" id="ed-role-note"><div class="note-dot"></div>בעל האירוע יכול לשנות פרטים וענן. מנהל אירוע יכול לשנות זמנים בלבד, בתוך שעתיים מהזמן המקורי.</div>
+    <div class="note note-amber" id="ed-role-note"><div class="note-dot"></div>בעל האירוע יכול לשנות פרטים וענן. מנהל אירוע יכול לשנות זמנים בלבד, רק בתוך הזמנים המקוריים שבעל האירוע קבע — בלי להקדים התחלה ובלי לדחות סיום.</div>
     <div class="card">
       <div class="card-label">עריכת פרטים</div>
       <div class="field"><label>שם האירוע</label><input id="ed-name"/></div>
@@ -1298,11 +1306,12 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
 
     <div class="card" id="ed-cloud-card">
       <div class="card-label">☁️ הענן שלך</div>
-      <div style="font-size:12px;color:var(--text2);line-height:1.7;" id="ed-cloud-current">התמונות עולות לענן ברירת המחדל.</div>
+      <div style="font-size:12px;color:var(--text2);line-height:1.7;" id="ed-cloud-current">⚠ לא חובר ענן לאירוע הזה — תמונות לא יעלו לשום ענן עד חיבור הענן שלך.</div>
       <div style="margin:10px 0 12px;line-height:2;font-size:13px;color:var(--text2);">
         <div><b style="color:var(--neon);">1.</b> פתח חשבון חינמי ב־Cloudinary <a href="https://cloudinary.com/users/register_free" target="_blank" rel="noopener" style="color:var(--neon);">מכאן</a></div>
         <div><b style="color:var(--neon);">2.</b> העתק את <span dir="ltr">Cloud name</span> מהמסך הראשי</div>
         <div><b style="color:var(--neon);">3.</b> צור הרשאת העלאה <a href="https://console.cloudinary.com/settings/upload" target="_blank" rel="noopener" style="color:var(--neon);">מכאן</a> — בחר <span dir="ltr">Unsigned</span> והעתק את שמה</div>
+        <div style="font-size:11px;color:var(--text3);line-height:1.6;">חשוב: צור הרשאה ייעודית רק לאירוע הזה, הגבל אותה לתמונות/וידאו ולתיקייה אחת אם Cloudinary מאפשר, ומחק אותה מיד אחרי האירוע. כל מי שיש לו את קישור האירוע יכול לראות את שם הענן וההרשאה ולהעלות ישירות לענן שלך עד המחיקה — המחיקה היא המנעול.</div>
       </div>
       <div class="field"><label>שם הענן</label><input id="ed-cloud-name" dir="ltr" placeholder="my-cloud-name" autocomplete="off" oninput="cloudFieldsChanged()"/></div>
       <div class="field"><label>שם הרשאת ההעלאה</label><input id="ed-upload-preset" dir="ltr" placeholder="momenpix" autocomplete="off" oninput="cloudFieldsChanged()"/></div>
@@ -1338,7 +1347,7 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
       <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-bottom:6px;"><span id="sc-used">בשימוש: 0GB</span><span id="sc-left">בענן בעל האירוע</span></div>
       <div class="stor-bar"><div id="sc-bar" class="stor-fill" style="background:var(--neon);width:0%;"></div></div>
     </div>
-    <button class="btn-ghost" onclick="nav('payment')">חבילות בתשלום — בהמתנה לפיילוט →</button>
+    <button class="btn-ghost" data-pilot-hidden="1" style="display:none;" onclick="nav('payment')">חבילות בתשלום — בהמתנה לפיילוט →</button>
   </div>
 </div>
 
@@ -1360,7 +1369,7 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
     <!-- כפתור חזרה למצלמה לאורח בלבד -->
     <button class="btn-primary" id="gal-guest-back" onclick="guestGoToCamera()" style="display:none;margin:12px 18px;">📷 חזרה למצלמה</button>
     <button class="btn-ghost" id="gal-filter-btn" onclick="nav('filter')">🔍 סינון לפי זמן / מצלם</button>
-    <div class="row2" style="margin:0 18px 10px;">
+    <div class="row2" data-pilot-hidden="1" style="display:none;margin:0 18px 10px;">
       <button class="btn-ghost" style="margin:0;flex:1;" id="gal-album-btn" onclick="nav('album')">📖 אלבום AI — בהמתנה</button>
       <button class="btn-ghost" style="margin:0;flex:1;" id="gal-clip-btn" onclick="nav('clip')">🎬 קליפ AI — בהמתנה</button>
     </div>
@@ -1485,7 +1494,8 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
       <div class="field"><label>טלפון נייד *</label><input type="tel" id="wlc-guest-phone" placeholder="05X-XXXXXXX" autocomplete="tel"/></div>
       <div style="font-size:10px;color:var(--text3);margin-top:4px;">שמך יופיע על תמונותיך בגלריה ובהקרנה. מספר הטלפון הוא הערך החד־ערכי שלך לאירוע הזה: הקישור/הסריקה נקשרים אליו, ואי אפשר להיכנס איתם במספר אחר.</div>
     </div>
-    <div id="wlc-err" class="note note-warn" style="display:none;margin:0 18px 10px;"><div class="note-dot"></div>נא להזין שם מלא ומספר נייד</div>
+    <div id="wlc-revoked" class="empty-guests-banner" role="alert" data-testid="wlc-revoked" style="font-size:14px;"></div>
+    <div id="wlc-err" class="note note-warn" role="alert" style="display:none;margin:0 18px 10px;align-items:flex-start;"><div class="note-dot" style="margin-top:8px;"></div><div id="wlc-err-text" class="guest-msg-lines">נא להזין שם מלא ומספר נייד</div></div>
     <div id="wlc-ended" class="note note-warn" style="display:none;margin:0 18px 10px;"><div class="note-dot"></div>האירוע הסתיים — הצילום סגור. אפשר למחוק את הסמל ממסך הבית.</div>
     <button class="btn-primary" id="wlc-start-btn" onclick="startPhotographing()">📸 בואו נתחיל לצלם!</button>
     <div class="card" id="wlc-install-card" style="text-align:center;">
@@ -1622,7 +1632,7 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
   <!-- MODE TABS -->
   <!-- FIX: Panorama mode records video correctly; panorama is separate from photo/video -->
   <div class="cam-mode-tabs">
-    <div class="cam-mode-tab" id="md-panorama" onclick="setCamMode('panorama')">פנורמי · לא זמין</div>
+    <div class="cam-mode-tab" id="md-panorama" data-pilot-hidden="1" style="display:none;" onclick="setCamMode('panorama')">פנורמי · לא זמין</div>
     <div class="cam-mode-tab active" id="md-photo" onclick="setCamMode('photo')">תמונה</div>
     <div class="cam-mode-tab" id="md-video" onclick="setCamMode('video')">וידאו</div>
   </div>
@@ -1723,6 +1733,7 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
     <div class="topbar-title">ניהול אירוע</div>
   </div>
   <div class="scroll" style="padding:16px 0 80px;">
+    <div id="mgrdash-empty-guests-warn" class="empty-guests-warn" role="alert" data-testid="mgrdash-empty-guests-warn">⚠ עצור — רשימת המורשים ריקה, אף אורח לא יוכל לצלם מהקישור או מהקוד. הוסף שם ומספר נייד ב״מוזמנים מורשים לצלם״ ורק אז שלח קישור.</div>
     <div class="card card-neon" style="margin-bottom:16px;">
       <div style="font-family:var(--fd);font-size:20px;color:var(--text1);margin-bottom:4px;" id="mgrdash-name"></div>
       <div style="font-size:11px;color:var(--text3);" id="mgrdash-date"></div>
@@ -1757,6 +1768,7 @@ body{font-family:var(--fb);background:var(--black);color:var(--text1);-webkit-fo
 <div class="screen" id="s-guests">
   <div class="topbar"><button class="back-btn" onclick="back()">‹</button><div class="topbar-title">מוזמנים מורשים לצלם</div><button class="home-btn" onclick="home()">⌂</button></div>
   <div class="scroll" style="padding:16px 0 80px;">
+    <div id="guests-empty-banner" class="empty-guests-banner" role="alert" data-testid="guests-empty-banner">עצור — הרשימה ריקה, אף אורח לא יוכל לצלם. הקישור והברקוד לבדם לא מספיקים. הוסף כאן שם ומספר נייד של כל מי שמורשה לצלם, ורק אז שלח קישור/ברקוד. כבר באמצע אירוע? הוסף מספר, זה חל מיד, האורח נשאר באותו מסך ולוחץ שוב בואו נתחיל לצלם בלי לסרוק מחדש.</div>
     <div class="note note-neon"><div class="note-dot"></div><div>רק מספר טלפון שנמצא ברשימה יכול להיכנס מהקישור או הברקוד ולצלם. אפשר להוסיף ולהסיר גם באמצע האירוע, והשינוי חל מיד. בעל האירוע עסוק? מנהל האירוע עושה זאת במקומו.</div></div>
     <div class="card">
       <div class="card-label">הוספת מוזמן</div>
@@ -1934,7 +1946,13 @@ function currentEventRole(){
 }
 function canOperateEvent(){const r=currentEventRole();return r==='owner'||r==='manager';}
 function canOwnEvent(){return currentEventRole()==='owner';}
+// תצוגה מוסתרת לפיילוט בלבד — הקוד נשמר במלואו למודל התשלום,
+// רק לא מגיעים אליו מהמסך. להחזרה: לרוקן את הרשימה.
+const PILOT_HIDDEN_SCREENS=['package','ai_package','payment','cloud','album','clip'];
 function nav(s){
+  if(PILOT_HIDDEN_SCREENS.includes(s)){
+    toast('המסך הזה לא חלק מהפיילוט החינמי');return;
+  }
   const role=currentEventRole();
   const ownerScreens=['share','package','ai_package','payment','cloud','scenarios','album','clip','storage','download','ai_package'];
   const operateScreens=['live','filter','edit_event','manager_dashboard','guests'];
@@ -2310,7 +2328,7 @@ function showPermissionMessage(action){
     'scenarios': 'תרחישים נקבעים על ידי בעל האירוע ואינם ניתנים לעריכה על ידי מנהל האירוע.',
     'create': 'פעולה זו זמינה רק לבעל האירוע.',
     'delete': 'פעולה זו זמינה רק לבעל האירוע.',
-    'time_range': 'מנהל האירוע יכול לשנות את זמני האירוע רק עד שעתיים לפני תחילתו המקורית ועד שעתיים לאחר סיומו המקורי.',
+    'time_range': 'מנהל האירוע יכול לשנות זמנים רק בתוך הזמנים המקוריים שבעל האירוע קבע — בלי להקדים את ההתחלה ובלי לדחות את הסיום.',
   };
   toast('⚠ '+(msgs[action]||'פעולה זו אינה זמינה למנהל האירוע.'));
 }
@@ -2675,6 +2693,7 @@ async function submitCreate(){
   const end=document.getElementById('c-end').value;
   const w=document.getElementById('c-warn');
   if(!name||!o1n||!o1p||!date||!start||!end){w.style.display='flex';return;}
+  if(start===end){toast('⚠ שעת הסיום זהה לשעת ההתחלה — בחר שעת סיום אחרת (סיום אחרי חצות מותר)');return;}
   w.style.display='none';
 
   // OwnerID — דורש משתמש מאומת (לא anonymous)
@@ -2901,6 +2920,31 @@ function eventWindowMs(date,startTime,endTime){
   if(end<=start)end.setDate(end.getDate()+1);
   return {startMs:start.getTime(),endMs:end.getTime()};
 }
+// חלון זמן אחד ומדויק בכל מקום: מההתחלה שבעל האירוע קבע,
+// עד הסיום שבעל האירוע קבע + שעתיים. אין שעתיים לפני, אין פטור
+// לבעלים/מנהל/אדמין, ותרחיש משני לא מאריך את החלון.
+// startMs/endMs מהשרת קודמים למחרוזות, כדי שכל מכשיר ואזור זמן
+// יסכימו עם חוקי השרת על אותו רגע בדיוק.
+const EVENT_GRACE_MS=2*60*60*1000;
+function eventCaptureWindow(ev){
+  if(!ev)return null;
+  let startMs=(typeof ev.startMs==='number')?ev.startMs:null;
+  let endMs=(typeof ev.endMs==='number')?ev.endMs:null;
+  if(startMs===null||endMs===null){
+    const w=eventWindowMs(ev.date,ev.startTime,ev.endTime);
+    startMs=w.startMs;endMs=w.endMs;
+  }
+  if(!Number.isFinite(startMs)||!Number.isFinite(endMs)||endMs<=startMs)return null;
+  return {startMs:startMs,endMs:endMs,closeMs:endMs+EVENT_GRACE_MS};
+}
+function eventWindowState(ev,nowMs){
+  const w=eventCaptureWindow(ev);
+  if(!w)return 'invalid';
+  const now=(typeof nowMs==='number')?nowMs:Date.now();
+  if(now<w.startMs)return 'before';
+  if(now<=w.closeMs)return 'open';
+  return 'after';
+}
 function stampEventWindow(ev){
   if(!ev)return ev;
   const w=eventWindowMs(ev.date,ev.startTime,ev.endTime);
@@ -2926,6 +2970,7 @@ async function saveEvent(){
 // SHARE
 // ═══════════════════════════════════════════════════════════
 function renderShare(){
+  _refreshEmptyGuestsWarn('share-empty-guests-warn');
   // FIX: Event name displayed correctly
   document.getElementById('sh-name').textContent = S.ev.name || '';
   const code = S.ev.code || 'STXXXXX';
@@ -2943,17 +2988,13 @@ function renderShare(){
 }
 function updShareTimer(){
   const el=document.getElementById('sh-timer');
-  if(!S.ev.date||!S.ev.endTime){el.textContent='--';return;}
-  const [sh,sm]=(S.ev.startTime||'00:00').split(':').map(Number);
-  const [eh,em]=S.ev.endTime.split(':').map(Number);
-  const end=new Date(S.ev.date);end.setHours(eh,em,0,0);
-  if(eh*60+em < sh*60+sm) end.setDate(end.getDate()+1);
-  const grace=new Date(end.getTime()+2*60*60*1000);
-  const diff=grace-Date.now();
+  const w=eventCaptureWindow(S.ev);
+  if(!w){el.textContent='--';return;}
+  const diff=w.closeMs-Date.now();
   if(diff<=0){el.textContent='הסתיים';return;}
-  const mo=Math.floor(diff/2592000000),w=Math.floor((diff%2592000000)/604800000),d=Math.floor((diff%604800000)/86400000),h=Math.floor((diff%86400000)/3600000),m=Math.floor((diff%3600000)/60000);
+  const mo=Math.floor(diff/2592000000),wks=Math.floor((diff%2592000000)/604800000),d=Math.floor((diff%604800000)/86400000),h=Math.floor((diff%86400000)/3600000),m=Math.floor((diff%3600000)/60000);
   let str='';
-  if(mo>0)str+=mo+' חודשים ';if(w>0)str+=w+' שבועות ';if(d>0)str+=d+' ימים ';if(h>0)str+=h+' שעות ';if(m>0&&!mo&&!w)str+=m+' דקות';
+  if(mo>0)str+=mo+' חודשים ';if(wks>0)str+=wks+' שבועות ';if(d>0)str+=d+' ימים ';if(h>0)str+=h+' שעות ';if(m>0&&!mo&&!wks)str+=m+' דקות';
   el.textContent=str.trim()||'פחות מדקה';
 }
 function copyEventCode(){
@@ -3028,19 +3069,8 @@ function renderEditEvent(){
     document.querySelectorAll('.ed-owner-only').forEach(function(el){el.style.display='none';});
     return;
   }
-  // Owner: full edit with grace period check
-  if(S.ev.date&&S.ev.endTime){
-    const [eh,em]=S.ev.endTime.split(':').map(Number);
-    const [sh,sm]=(S.ev.startTime||'00:00').split(':').map(Number);
-    const end=new Date(S.ev.date);end.setHours(eh,em,0,0);
-    if(eh*60+em < sh*60+sm) end.setDate(end.getDate()+1);
-    const grace=new Date(end.getTime()+2*60*60*1000);
-    if(new Date()>grace){
-      toast('⚠ לא ניתן לערוך אירוע שהסתיים');
-      back();
-      return;
-    }
-  }
+  // בעלים יכול לערוך גם אחרי סגירת חלון הצילום (ענן, פרטים, הורדה).
+  // עריכה לא פותחת צילום מעצמה — רק שינוי זמנים מפורש של הבעלים משנה חלון.
   const nameField=document.getElementById('ed-name');
   if(nameField){nameField.disabled=false;nameField.style.opacity='';nameField.value=S.ev.name||'';}
   document.getElementById('ed-date').value=S.ev.date||'';
@@ -3056,35 +3086,22 @@ function renderEditEvent(){
   document.getElementById('ed-cloud-folder').value=st?st.folder||'':'';
   document.getElementById('ed-cloud-current').textContent=st
     ? 'התמונות עולות לענן שלך: '+st.cloudName+' / '+(st.folder||'momenpix')
-    : 'התמונות עולות לענן ברירת המחדל. אפשר לחבר כאן את הענן שלך.';
+    : '⚠ לא חובר ענן לאירוע הזה — תמונות לא יעלו לשום ענן עד שתחבר כאן את הענן שלך.';
   showCloudStatus('ed','',null);
 }
 async function saveEditEvent(){
-  // Manager: enforce 2-hour buffer around original event time
+  // מנהל: רק בתוך הזמנים המקוריים שבעל האירוע קבע.
+  // בלי זמנים מקוריים — סגור (fail-closed), לא פתוח.
   if(isManagerSession()){
-    const origDate=S.ev.originalDate||S.ev.date;
-    const origStart=S.ev.originalStartTime||S.ev.startTime||'00:00';
-    const origEnd=S.ev.originalEndTime||S.ev.endTime||'23:59';
-    const [osh,osm]=origStart.split(':').map(Number);
-    const [oeh,oem]=origEnd.split(':').map(Number);
-    const origStartDt=new Date(origDate+'T'+origStart+':00');
-    let origEndDt=new Date(origDate+'T'+origEnd+':00');
-    if(oeh*60+oem < osh*60+osm) origEndDt.setDate(origEndDt.getDate()+1);
-    const bufferBefore=new Date(origStartDt.getTime()-2*60*60*1000);
-    const bufferAfter=new Date(origEndDt.getTime()+2*60*60*1000);
+    const origW=eventCaptureWindow({startMs:S.ev.originalStartMs,endMs:S.ev.originalEndMs,
+      date:S.ev.originalDate,startTime:S.ev.originalStartTime,endTime:S.ev.originalEndTime});
     const newDate=document.getElementById('ed-date').value;
     const newStart=document.getElementById('ed-start').value;
     const newEnd=document.getElementById('ed-end').value;
-    if(newDate&&newStart&&newEnd){
-      const [nsh,nsm]=newStart.split(':').map(Number);
-      const [neh,nem]=newEnd.split(':').map(Number);
-      const newStartDt=new Date(newDate+'T'+newStart+':00');
-      let newEndDt=new Date(newDate+'T'+newEnd+':00');
-      if(neh*60+nem < nsh*60+nsm) newEndDt.setDate(newEndDt.getDate()+1);
-      if(newStartDt<bufferBefore||newEndDt>bufferAfter){
-        showPermissionMessage('time_range');
-        return;
-      }
+    const newW=eventCaptureWindow({date:newDate||S.ev.date,startTime:newStart||S.ev.startTime,endTime:newEnd||S.ev.endTime});
+    if(!origW||!newW||newW.startMs<origW.startMs||newW.endMs>origW.endMs){
+      showPermissionMessage('time_range');
+      return;
     }
     const patch={date:newDate||S.ev.date,startTime:newStart||S.ev.startTime,endTime:newEnd||S.ev.endTime};
     const w=eventWindowMs(patch.date,patch.startTime,patch.endTime);
@@ -3109,7 +3126,7 @@ async function saveEditEvent(){
   }
   const newDate=document.getElementById('ed-newdate').value;
   // ענן בעל האירוע: אם מולאו פרטים — אמת ובדוק חיבור לפני שמירה.
-  // אם השדות ריקים לגמרי — נשאר המצב הקיים (כולל ענן ברירת מחדל לאירועים ישנים).
+  // אם השדות ריקים לגמרי — נשאר המצב הקיים (אירוע ישן בלי ענן נשאר בלי ענן, ותמונות לא יעלו).
   const edStorage=readCloudFields('ed');
   const edCloudTouched=!!(edStorage.cloudName||edStorage.uploadPreset); // תיקיית ברירת מחדל לבדה אינה נגיעה בענן
   if(edCloudTouched){
@@ -3128,10 +3145,20 @@ async function saveEditEvent(){
   }
   // R-02: removed fake delivery toast — no actual notification is sent
   if(!canOwnEvent()){toast('⚠ רק בעל האירוע יכול לערוך פרטים אלה');return;}
+  const _edStart=document.getElementById('ed-start').value;
+  const _edEnd=document.getElementById('ed-end').value;
+  if(_edStart&&_edStart===_edEnd){toast('⚠ שעת הסיום זהה לשעת ההתחלה — בחר שעת סיום אחרת');return;}
+  const _prevTimes=[S.ev.date,S.ev.startTime,S.ev.endTime].join('|');
   S.ev.name=document.getElementById('ed-name')?.value||S.ev.name;
   S.ev.date=newDate||document.getElementById('ed-date').value;
-  S.ev.startTime=document.getElementById('ed-start').value;
-  S.ev.endTime=document.getElementById('ed-end').value;
+  S.ev.startTime=_edStart;
+  S.ev.endTime=_edEnd;
+  // רק אם הבעלים באמת שינה זמנים — אלה המקוריים החדשים למנהל.
+  // עריכת שם/ענן בלבד לא מכווצת את טווח המנהל.
+  if([S.ev.date,S.ev.startTime,S.ev.endTime].join('|')!==_prevTimes){
+    S.ev.originalDate=S.ev.date;S.ev.originalStartTime=S.ev.startTime;S.ev.originalEndTime=S.ev.endTime;
+    S.ev.originalStartMs=null;S.ev.originalEndMs=null;
+  }
   const ok=await saveEvent();
   if(!ok){toast('⚠ השינויים לא נשמרו בשרת — בדוק הרשאה/חיבור');return;}
   toast(newDate?'✓ האירוע נדחה לתאריך החדש':'✓ שינויים נשמרו!');
@@ -3180,8 +3207,16 @@ async function saveScenario(){
   if(!canOwnEvent()){toast('⚠ רק בעל האירוע יכול לערוך תרחישים');return;}
   const n=document.getElementById('sc-name').value,d=document.getElementById('sc-date').value,s=document.getElementById('sc-start').value;
   if(!n||!d||!s){toast('⚠ מלא שם, תאריך ושעת התחלה');return;}
+  const scEndVal=document.getElementById('sc-end').value;
+  const mainW=eventCaptureWindow(S.ev);
+  const scW=eventCaptureWindow({date:d,startTime:s,endTime:scEndVal||s});
+  // תרחיש הוא תיוג בתוך האירוע, לא הארכת חלון: חייב להיות בתוך
+  // ההתחלה והסיום שבעל האירוע קבע (בלי שעתיים הנוספות).
+  if(!mainW||!scW||scW.startMs<mainW.startMs||scW.endMs>mainW.endMs){
+    toast('⚠ תרחיש חייב להיות בתוך שעות האירוע שבעל האירוע קבע');return;
+  }
   const before=JSON.parse(JSON.stringify(S.scList||[]));
-  const sc={n,d,s,e:document.getElementById('sc-end').value,c:document.getElementById('sc-cams').value};
+  const sc={n,d,s,e:scEndVal,c:document.getElementById('sc-cams').value};
   if(S.editingScIdx>=0){
     sc.id=S.scList[S.editingScIdx].id||_makeScenarioId(sc.n,sc.d,sc.s);
     S.scList[S.editingScIdx]=sc;
@@ -3206,25 +3241,20 @@ function _makeScenarioId(name, date, startTime){
 
 // מחזיר את התרחיש הפעיל בזמן הצילום
 // אם אין תרחיש פעיל — מחזיר {id:'main', n:'האירוע המרכזי'}
-function getActiveScenario(){
-  const now=new Date();
+function getActiveScenario(nowMs){
+  const now=(typeof nowMs==='number')?nowMs:Date.now();
+  // מחוץ לחלון האחד אין תרחיש פעיל — תרחיש לא פותח צילום.
+  if(eventWindowState(S.ev,now)!=='open')return {id:'main', n:'האירוע המרכזי'};
   const scenarios=S.scList||[];
   for(let i=0;i<scenarios.length;i++){
     const sc=scenarios[i];
     if(!sc.d||!sc.s) continue;
-    const scStart=new Date(sc.d);
-    const parts=sc.s.split(':').map(Number);
-    scStart.setHours(parts[0],parts[1],0,0);
-    const scEnd=new Date(sc.d);
-    if(sc.e){
-      const ep=sc.e.split(':').map(Number);
-      scEnd.setHours(ep[0],ep[1],0,0);
-      if(sc.e<sc.s) scEnd.setDate(scEnd.getDate()+1);
-    } else {
-      scEnd.setHours(scStart.getHours()+3,scStart.getMinutes(),0,0);
-    }
-    if(now>=scStart&&now<=scEnd){
-      // וודא שיש id — backfill דטרמיניסטי אם חסר
+    const scW=eventCaptureWindow({date:sc.d,startTime:sc.s,endTime:sc.e||sc.s});
+    if(!scW)continue;
+    // בלי סיום מפורש: עד 3 שעות, אבל לא מעבר לסיום האירוע
+    const mainW=eventCaptureWindow(S.ev);
+    const scClose=sc.e?scW.endMs:Math.min(scW.startMs+3*60*60*1000,mainW.endMs);
+    if(now>=scW.startMs&&now<=scClose){
       const scId=sc.id||_makeScenarioId(sc.n,sc.d,sc.s);
       return {id:scId, n:sc.n||'תרחיש'};
     }
@@ -3258,7 +3288,7 @@ function readCloudFields(prefix){
   const val=id=>{const el=document.getElementById(id);return el?el.value.trim():'';};
   return {
     provider:'cloudinary',
-    cloudName:val(prefix+'-cloud-name'),
+    cloudName:val(prefix+'-cloud-name').toLowerCase(),
     uploadPreset:val(prefix+'-upload-preset'),
     folder:val(prefix+'-cloud-folder')||'momenpix'
   };
@@ -3320,13 +3350,20 @@ async function testCloudinaryConnection(st){
     return {ok:false,error:'אין חיבור לאינטרנט או שהבדיקה נחסמה. בדוק קליטה ונסה שוב.'};
   }
 }
-// מחזיר את הגדרת הענן לאירוע: של בעל האירוע אם קיימת, אחרת ברירת המחדל.
+// ענן תקין להעלאה: רק Cloudinary של בעל האירוע עם שם ענן + הרשאה.
+// בלי ענן בעלים אין העלאה בכלל — אין נפילה לענן המקורי של Momenpix
+// (ההגדרות המקוריות למעלה נשמרות בהמתנה למודל התשלום, לא לשימוש בפיילוט).
+function validEventStorage(st){
+  return !!(st&&st.provider==='cloudinary'&&st.cloudName&&st.uploadPreset
+    &&/^[a-z0-9][a-z0-9_-]*$/i.test(st.cloudName)
+    &&/^[a-z0-9][a-z0-9_-]*$/i.test(st.uploadPreset));
+}
 function resolveEventStorage(eventCode,explicitStorage){
-  if(explicitStorage&&explicitStorage.provider==='cloudinary'&&explicitStorage.cloudName&&explicitStorage.uploadPreset)return explicitStorage;
-  if(S.ev&&S.ev.storage&&(!eventCode||S.ev.code===eventCode))return S.ev.storage;
+  if(validEventStorage(explicitStorage))return explicitStorage;
+  if(S.ev&&validEventStorage(S.ev.storage)&&(!eventCode||S.ev.code===eventCode))return S.ev.storage;
   if(eventCode&&typeof DB!=='undefined'&&DB.events){
     const ev=DB.events.find(e=>e.code===eventCode);
-    if(ev&&ev.storage)return ev.storage;
+    if(ev&&validEventStorage(ev.storage))return ev.storage;
   }
   return null;
 }
@@ -3372,12 +3409,13 @@ function fmtRecMax(sec){return '/ '+Math.floor(sec/60)+':'+String(sec%60).padSta
 // נעול), נופלים פעם אחת להעלאה רגילה — לא שוברים ענן בעל אירוע קיים.
 async function cloudinaryUpload(opts){
   const storage=opts.storage;
-  const cloudName=storage?storage.cloudName:CLOUD_NAME;
+  if(!validEventStorage(storage))return null; // בלי ענן בעלים — לא מעלים לשום מקום
+  const cloudName=storage.cloudName;
   const publicId=deterministicCloudPublicId(opts.eventCode,opts.captureId);
   async function attempt(usePublicId){
     const formData=new FormData();
     formData.append('file',opts.blob,opts.filename);
-    formData.append('upload_preset',storage?storage.uploadPreset:UPLOAD_PRESET);
+    formData.append('upload_preset',storage.uploadPreset);
     formData.append('folder',opts.folder);
     if(opts.contextStr) formData.append('context',opts.contextStr);
     if(opts.resourceType==='video') formData.append('resource_type','video');
@@ -3433,15 +3471,14 @@ async function uploadToCloudinary(dataURL, eventCode, uploaderName, meta, explic
     if(blob.size>MAX_IMAGE_UPLOAD_BYTES) return null;
 
     const storage=resolveEventStorage(eventCode,explicitStorage);
+    if(!storage)return null; // אין ענן בעלים — התמונה נשארת בתור, לא נופלת לענן אחר
     // שם/תאריך אירוע רק אם האירוע הפתוח הוא אירוע התמונה — תמונה ישנה
     // מהתור לא נכנסת לתיקיית האירוע הלא נכון אחרי מעבר אירוע.
     const sameEvent=S.ev&&S.ev.code===eventCode;
     const eventName=sanitizeCloudFolderPart(sameEvent?(S.ev.name||eventCode):eventCode,'event');
     const eventDate=sanitizeCloudFolderPart(sameEvent?(S.ev.date||new Date().toISOString().split('T')[0]):new Date().toISOString().split('T')[0],'date');
     const photographer=sanitizeCloudFolderPart(uploaderName,'guest');
-    const folderName=storage
-      ? (sanitizeCloudFolder(storage.folder||'momenpix')+'/'+photographer)
-      : `momenpix/${eventName}/${eventDate}/${photographer}`;
+    const folderName=sanitizeCloudFolder(storage.folder||'momenpix')+'/'+photographer;
 
     // metadata מינימלי כ-context — בלי שם צלם, בלי מזהה מכשיר/מעלה מיותרים
     const uploadedAt=new Date().toISOString();
@@ -3465,10 +3502,9 @@ async function uploadVideoToCloudinary(blob, eventCode, ext, explicitStorage, me
     if(!/^video\/(mp4|webm|quicktime)$/i.test(blob.type||'')) return null;
     const safeExt=['mp4','webm','mov'].includes(String(ext||'').toLowerCase())?String(ext).toLowerCase():'webm';
     const storage=resolveEventStorage(eventCode,explicitStorage);
+    if(!storage)return null; // אין ענן בעלים — לא מעלים לשום ענן אחר
     const photographer=sanitizeCloudFolderPart(meta&&meta.uploaderName,'guest');
-    const folder=storage
-      ? (sanitizeCloudFolder(storage.folder||'momenpix')+'/'+photographer)
-      : 'events/'+sanitizeCloudFolderPart(eventCode,'event');
+    const folder=sanitizeCloudFolder(storage.folder||'momenpix')+'/'+photographer;
     const url=await cloudinaryUpload({blob,filename:'video.'+safeExt,resourceType:'video',
       eventCode,storage,folder,captureId:meta&&meta.captureId,ext:safeExt});
     return url?{url,uploadedAt:new Date().toISOString()}:null;
@@ -4730,6 +4766,7 @@ function updateCell(cellIdx, theme, eventType){
 
 // ── Manager Dashboard ────────────────────────────────────────
 function renderManagerDashboard(){
+  _refreshEmptyGuestsWarn('mgrdash-empty-guests-warn');
   const ev=S.ev||{};
   const nameEl=document.getElementById('mgrdash-name');
   const dateEl=document.getElementById('mgrdash-date');
@@ -4740,6 +4777,7 @@ function renderManagerDashboard(){
 }
 
 function showGuestSharePanel(){
+  _refreshEmptyGuestsWarn('mgrdash-empty-guests-warn');
   const panel=document.getElementById('mgrdash-guest-share');
   if(panel) panel.style.display=panel.style.display==='none'?'block':'none';
 }
@@ -5403,14 +5441,14 @@ function renderStor(){
   const b=document.getElementById('stor-body');
   if(!canOwnEvent()){b.innerHTML='<div class="note note-warn">⚠ אחסון זמין רק לבעל האירוע</div>';return;}
   const photos=getEventPhotos();
-  const cloud=S.ev.storage&&S.ev.storage.cloudName?S.ev.storage.cloudName:'ברירת מחדל / לא חובר';
+  const cloud=S.ev.storage&&S.ev.storage.cloudName?S.ev.storage.cloudName:'לא חובר — תמונות לא עולות';
   b.innerHTML='<div class="card card-neon"><div class="card-label">אחסון האירוע</div>'
     +'<div class="sum-row"><span>תמונות וסרטונים בגלריה המקומית</span><span>'+photos.length+'</span></div>'
     +'<div class="sum-row"><span>ענן</span><span>'+esc(cloud)+'</span></div>'
     +'<div style="font-size:12px;color:var(--text2);line-height:1.7;margin-top:10px;">'
     +(isOwnerCloudPilot()
       ?'בפיילוט התמונות בענן שלך ובלי מגבלת תמונות מצד Momenpix. הנפח המדויק נמצא בחשבון Cloudinary שלך; כאן לא ממציאים GB או תאריך מחיקה.'
-      :'האחסון לא נמדד כאן במדויק. חבר את ענן Cloudinary שלך בעריכת האירוע כדי שהתמונות יעלו אליך.')
+      :'⚠ לא חובר ענן לאירוע הזה. חבר את ענן Cloudinary שלך בעריכת האירוע — בלעדיו תמונות נשמרות בתור במכשירי האורחים ולא עולות לשום ענן.')
     +'</div></div>'
     +exportStatusHtml()
     +'<div class="card"><div class="card-label">איפוס קישור אורח</div>'
@@ -5797,14 +5835,15 @@ function addToHomeScreen(){
     toast('בתפריט הדפדפן בחר "הוסף למסך הבית". זה רק קישור, לא מוריד אפליקציה.',7000);
   }
 }
-function guestEventEnded(){
-  if(!S.ev||!S.ev.date||!S.ev.endTime)return false;
-  const end=new Date(S.ev.date+'T'+S.ev.endTime+':00');
-  const start=S.ev.startTime?new Date(S.ev.date+'T'+S.ev.startTime+':00'):null;
-  if(start&&end<=start)end.setDate(end.getDate()+1);
-  return Date.now()>end.getTime()+2*60*60*1000;
+function guestEventEnded(nowMs){
+  return eventWindowState(S.ev,nowMs)==='after';
+}
+function guestEventNotStarted(nowMs){
+  const st=eventWindowState(S.ev,nowMs);
+  return st==='before'||st==='invalid';
 }
 function renderWlc(){
+  _syncGuestRevokedBanner();
   document.getElementById('wlc-name').textContent=S.ev.name||'ברוכים הבאים';
   document.getElementById('wlc-date').textContent=(S.ev.date||'')+' · '+(S.ev.startTime||'');
   document.getElementById('wlc-msg').innerHTML=S.ev.welcomeText?esc(S.ev.welcomeText).replace(/\n/g,'<br>'):'"שמחים שאתם איתנו!<br>צלמו, שתפו ותהנו 📸"';
@@ -5830,18 +5869,25 @@ function renderWlc(){
   const phoneInp=document.getElementById('wlc-guest-phone');
   if(phoneInp&&S.guestPhone)phoneInp.value=S.guestPhone;
   const ended=S.isGuest&&guestEventEnded();
+  const notStarted=S.isGuest&&guestEventNotStarted();
+  const closed=ended||notStarted;
   const endedEl=document.getElementById('wlc-ended');
-  if(endedEl)endedEl.style.display=ended?'flex':'none';
+  if(endedEl){
+    endedEl.style.display=closed?'flex':'none';
+    endedEl.innerHTML='<div class="note-dot"></div>'+(ended
+      ?'האירוע הסתיים — הצילום סגור. אפשר למחוק את הסמל ממסך הבית.'
+      :'הצילום עדיין לא נפתח. הוא ייפתח בשעה שבעל האירוע קבע: '+esc(S.ev.date||'')+' · '+esc(S.ev.startTime||''));
+  }
   const startBtn=document.getElementById('wlc-start-btn');
-  if(startBtn)startBtn.style.display=ended?'none':'';
+  if(startBtn)startBtn.style.display=closed?'none':'';
   const regCard=document.getElementById('wlc-register-card');
-  if(regCard&&ended)regCard.style.display='none';
+  if(regCard&&closed)regCard.style.display='none';
   const installCard=document.getElementById('wlc-install-card');
-  if(installCard)installCard.style.display=(S.isGuest&&!ended)?'':'none';
+  if(installCard)installCard.style.display=(S.isGuest&&!closed)?'':'none';
   // מסך פתיחה לאירוע חדש לא דורס את זיכרון האירוע הקודם:
   // זוכרים רק כשזה אותו אירוע, או כשהאורח באמת מתחיל לצלם / מוסיף סמל.
   // הכתובת והסמל כן מתעדכנים לאירוע הנוכחי, כדי שהוספה ידנית תתפוס אותו.
-  if(S.isGuest&&!ended){
+  if(S.isGuest&&!closed){
     const _rem=rememberedGuestEvent();
     if(_rem&&_rem.code===S.ev.code)rememberGuestEvent();
     else{_mpGuestEventUrl(S.ev.code);_mpUpdateGuestManifest(S.ev.code,S.ev.name||'Momenpix');}
@@ -5914,6 +5960,7 @@ async function claimGuestPass(name,phone){
   });
   try{localStorage.setItem('mp_guest_pass_'+eventCode,JSON.stringify({phoneKey:key,uid:user.uid,name:name,savedAt:Date.now()}));}catch(e){}
   S._guestRevoked=false;S._guestApprovedKey=key;
+  _hideGuestRevokedBanner();
   return key;
 }
 // ── רשימת מוזמנים מורשים לפי טלפון (דרישת עוזי 2026-12-30) ──────────
@@ -5922,14 +5969,73 @@ async function claimGuestPass(name,phone){
 // בעלים מוסיפים, מסירים ומאפסים בלייב באמצע אירוע — הבעלים עסוק,
 // למשל מתחתן, וזה תפקיד המנהל. בשרת רק גיבוב + סיומת לזיהוי.
 function _approvedRef(key){return db.collection('events').doc(S.ev.code).collection('approvedGuests').doc(key);}
+// אזהרת רשימה ריקה מוצגת רק כשאומת מהשרת שיש 0 מורשים.
+// כשל רשת/הרשאה מחזיר null — לא מציגים אזהרת שווא ולא חוסמים שיתוף.
+async function _approvedGuestsEmptyState(){
+  if(!canOperateEvent()||!S.ev||!S.ev.code)return null;
+  const code=S.ev.code;
+  try{
+    const snap=await db.collection('events').doc(code).collection('approvedGuests').get();
+    if(!S.ev||S.ev.code!==code)return null; // עברנו אירוע באמצע הבדיקה
+    let n=0;snap.forEach(function(){n++;});
+    return n===0;
+  }catch(e){return null;}
+}
+function _setEmptyGuestsWarn(id,empty){
+  const el=document.getElementById(id);
+  if(el)el.style.display=empty===true?'block':'none';
+}
+async function _refreshEmptyGuestsWarn(id){
+  _setEmptyGuestsWarn(id,false); // לא מראים אזהרה ישנה לפני אימות חדש
+  _setEmptyGuestsWarn(id,await _approvedGuestsEmptyState());
+}
+// דחיית אורח שלא ברשימה: דרך פעולה מלאה, שורה לכל צעד.
+// לא לערבב עם phone_taken / phone_locked_device — אלה הודעות נפרדות.
+const GUEST_NOT_APPROVED_LINES=[
+  'מספר הטלפון הזה לא נמצא ברשימת המוזמנים המורשים לצלם באירוע.',
+  '1. בדוק שהמספר נכון, או נסה מספר נייד אחר שברשותך.',
+  '2. פנה למנהל האירוע, אמור את השם ומספר הנייד שהזנת כאן, ובקש שיוסיף אותך למוזמנים המורשים.',
+  '3. הישאר במסך הזה ולחץ שוב ״בואו נתחיל לצלם״ — ההוספה חלה מיד ואין צורך לסרוק מחדש.'
+];
+// הסרה באמצע אירוע: הודעה קבועה במסך האורח, לא רק toast שנעלם.
+const GUEST_REVOKED_LINES=[
+  'ההרשאה שלך לצלם באירוע הוסרה, ולכן הצילום חסום כרגע.',
+  '1. פנה למנהל האירוע ואמור את השם ומספר הנייד שהזנת כאן.',
+  '2. בקש שיוסיפו אותך שוב לרשימת המוזמנים המורשים — ההוספה חלה מיד.',
+  '3. הישאר במסך הזה ולחץ שוב ״בואו נתחיל לצלם״ — אין צורך לסרוק מחדש.'
+];
+function _renderGuestMsgLines(el,lines){
+  if(!el)return;
+  el.innerHTML='';
+  (Array.isArray(lines)?lines:[lines]).forEach(function(line){
+    const d=document.createElement('div');d.textContent=line;el.appendChild(d);
+  });
+}
+function _showGuestRevokedBanner(){
+  const el=document.getElementById('wlc-revoked');
+  if(!el)return;
+  _renderGuestMsgLines(el,GUEST_REVOKED_LINES);
+  el.style.display='block';
+}
+function _hideGuestRevokedBanner(){
+  const el=document.getElementById('wlc-revoked');
+  if(el)el.style.display='none';
+}
+function _syncGuestRevokedBanner(){
+  if(S._guestRevoked)_showGuestRevokedBanner();else _hideGuestRevokedBanner();
+}
 async function renderApprovedGuests(){
   const el=document.getElementById('approved-guests-list');
   if(!el)return;
+  _setEmptyGuestsWarn('guests-empty-banner',false);
   if(!canOperateEvent()){el.innerHTML='⚠ הרשימה זמינה רק לבעל האירוע או למנהל האירוע';return;}
   try{
     const snap=await db.collection('events').doc(S.ev.code).collection('approvedGuests').get();
     const docs=[];snap.forEach(d=>docs.push({id:d.id,data:d.data()||{}}));
     docs.sort((a,b)=>(a.data.createdAtMs||0)-(b.data.createdAtMs||0));
+    _setEmptyGuestsWarn('guests-empty-banner',docs.length===0);
+    _setEmptyGuestsWarn('share-empty-guests-warn',docs.length===0);
+    _setEmptyGuestsWarn('mgrdash-empty-guests-warn',docs.length===0);
     if(!docs.length){el.innerHTML='<div style="font-size:12px;color:var(--text2);line-height:1.7;">אין עדיין מוזמנים מורשים. עד שיוספו מספרים, אף אורח לא יוכל לצלם מהקישור.</div>';return;}
     el.innerHTML='<div style="font-size:12px;color:var(--text3);margin-bottom:8px;">'+docs.length+' מורשים לצלם</div>'
       +docs.map(function(d){
@@ -5944,7 +6050,7 @@ async function renderApprovedGuests(){
           +'<button class="btn-ghost btn-danger" style="margin:0;padding:8px 10px;" onclick="removeApprovedGuestByKey(\''+escJsArg(d.id)+'\')">הסר</button>'
           +'</div></div>';
       }).join('');
-  }catch(e){el.innerHTML='⚠ טעינת הרשימה נכשלה — בדוק חיבור ונסה שוב';}
+  }catch(e){_setEmptyGuestsWarn('guests-empty-banner',false);el.innerHTML='⚠ טעינת הרשימה נכשלה — בדוק חיבור ונסה שוב';}
 }
 async function addApprovedGuest(phoneArg,labelArg){
   if(!canOperateEvent()){toast('⚠ הוספת מוזמנים זמינה רק לבעל האירוע או למנהל האירוע');return false;}
@@ -6027,7 +6133,7 @@ function _guestApprovalCheckNeeded(){
 }
 async function checkGuestStillApproved(){
   if(!S.isGuest||canOperateEvent())return true;
-  if(S._guestRevoked)return false;
+  if(S._guestRevoked){_showGuestRevokedBanner();return false;}
   const local=localGuestPass(S.ev&&S.ev.code);
   let key=S._guestApprovedKey||(local&&local.phoneKey);
   if(!key&&(S.guestPhone||localStorage.getItem('mp_guest_phone')))
@@ -6039,12 +6145,20 @@ async function checkGuestStillApproved(){
   }catch(e){return true;} // כשל רשת לא חוסם; השרת עדיין אוכף בהעלאה
   S._guestRevoked=true;
   if(S.camStream){S.camStream.getTracks().forEach(t=>t.stop());S.camStream=null;}
+  _showGuestRevokedBanner(); // קבוע במסך האורח, לא רק toast
   toast('⚠ ההרשאה שלך לצלם באירוע הוסרה. פנה למנהל האירוע.');
   if(S.cur==='camera'||S.cur==='gallery')nav('welcome');
   return false;
 }
 
 async function startPhotographing(){
+  if(!canCaptureNow()){
+    const st=eventWindowState(S.ev);
+    toast(st==='before'
+      ?'⏰ הצילום ייפתח בשעה שבעל האירוע קבע: '+(S.ev.date||'')+' · '+(S.ev.startTime||'')
+      :'⏰ האירוע הסתיים — הצילום סגור',6000);
+    return;
+  }
   const nameInp=document.getElementById('wlc-guest-name');
   const phoneInp=document.getElementById('wlc-guest-phone');
   const name=nameInp?nameInp.value.trim():'';
@@ -6058,9 +6172,11 @@ async function startPhotographing(){
       if(err){
         err.style.display='flex';
         err.querySelector('.note-dot') && (err.querySelector('.note-dot').style.display='block');
-        err.childNodes[err.childNodes.length-1].textContent=msg;
+        _renderGuestMsgLines(document.getElementById('wlc-err-text'),msg);
       }
-      if(inp){inp.scrollIntoView({behavior:'smooth',block:'center'});inp.focus();}
+      // הודעה רב־שורתית: גוללים אליה כדי שכל הצעדים ייקראו, בלי מקלדת שמסתירה
+      if(Array.isArray(msg)){if(err)err.scrollIntoView({behavior:'smooth',block:'center'});}
+      else if(inp){inp.scrollIntoView({behavior:'smooth',block:'center'});inp.focus();}
     };
     if(!name){showErr('נא להזין שם מלא — השם מופיע בהקרנה ליד התמונות שצילמת',nameInp);return;}
     if(!validGuestPhone(phone)){showErr('נא להזין מספר טלפון נייד תקין — הוא הערך החד־ערכי שלך לאירוע',phoneInp);return;}
@@ -6070,7 +6186,7 @@ async function startPhotographing(){
       await claimGuestPass(name,phone);
     }catch(e){
       if(startBtn){startBtn.disabled=false;startBtn.textContent='📸 בואו נתחיל לצלם!';}
-      if(e&&e.message==='not_approved')showErr('מספר הטלפון הזה לא נמצא ברשימת המוזמנים המורשים לצלם באירוע. בקש מבעל האירוע או ממנהל האירוע להוסיף אותך.',phoneInp);
+      if(e&&e.message==='not_approved')showErr(GUEST_NOT_APPROVED_LINES,phoneInp);
       else if(e&&e.message==='phone_taken')showErr('מספר הטלפון הזה כבר קשור לכניסה לאירוע ממכשיר אחר. היכנס מאותו מכשיר, או בקש מבעל האירוע לאפס את הקישור.',phoneInp);
       else if(e&&e.message==='phone_locked_device')showErr('הקישור/הסריקה במכשיר הזה כבר קשורים למספר טלפון אחר לאירוע הזה. אי אפשר להחליף מספר.',phoneInp);
       else showErr('לא הצלחנו לקשר את מספר הטלפון לאירוע. בדוק חיבור ונסה שוב.',phoneInp);
@@ -6238,68 +6354,14 @@ let _lastPhotoAt=null;       // timestamp of last capture
 let _sessionPhotoCount=0;    // photos taken in this session
 let _storWarnedPct=0;        // S2: highest storage % already warned this session
 
-function isEventActive(){
-  // Production debug
-  console.log('[MP isEventActive] S.isGuest='+S.isGuest+' ev.date='+S.ev.date+' start='+S.ev.startTime+' end='+S.ev.endTime+' DB.role='+(DB.currentUser&&DB.currentUser.role)+' now='+new Date().toISOString());
-  // מנהל תמיד יכול לצלם
-
-  // בעל אירוע (owner) — מותר רק אם לא אורח
-  if(!S.isGuest&&isEventOwner()){return true;}
-
-  // אם חסרים שדות תאריך/שעה — אורח לא יכול לצלם
-  if(!S.ev.date||!S.ev.startTime||!S.ev.endTime){
-    console.log('[MP isEventActive] -> false (missing date fields)');
-    return false;
-  }
-
-  const now=new Date();
-
-  // טען תרחישים של האירוע
-  const scenarios=S.scList||JSON.parse(localStorage.getItem('st_scenarios_'+(S.ev.code||''))||'[]');
-
-  // בדוק אם נמצאים בתוך תרחיש פעיל
-  for(const sc of scenarios){
-    if(!sc.d||!sc.s) continue;
-    const scStart=new Date(sc.d+'T'+sc.s+':00');
-    const scEndStr=sc.e||(()=>{const d=new Date(scStart.getTime()+3*60*60*1000);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');})();
-    let scEnd=new Date(sc.d+'T'+scEndStr+':00');
-    if(sc.e&&sc.e<sc.s) scEnd.setDate(scEnd.getDate()+1);
-    if(now>=scStart&&now<=scEnd) return true;
-  }
-
-  // FIX: local time parsing + cross-midnight support
-  // בדיקה כפולה: גם כאילו האירוע היום, גם כאילו האירוע התחיל אתמול (לאחר חצות)
-  function _checkWindow(dateStr){
-    const start=new Date(dateStr+'T'+S.ev.startTime+':00');
-    let end=new Date(dateStr+'T'+S.ev.endTime+':00');
-    // אירוע שעובר חצות — end ביום הבא
-    if(end<=start) end.setDate(end.getDate()+1);
-    // שעתיים גרייס אחרי סיום
-    const grace=new Date(end.getTime()+2*60*60*1000);
-    return now>=start&&now<=grace;
-  }
-
-  // בדוק עם תאריך האירוע המוגדר
-  if(_checkWindow(S.ev.date)) return true;
-
-  // בדוק כאילו האירוע התחיל אתמול — רלוונטי לאורחים אחרי חצות
-  // דוגמה: date=2026-05-31 start=19:00 end=02:00 → גרייס עד 04:00 ב-2026-06-01
-  const prevDate=new Date(S.ev.date+'T12:00:00'); // noon לפי תאריך האירוע
-  prevDate.setDate(prevDate.getDate()-1);
-  const prevDateStr=prevDate.toISOString().slice(0,10);
-  if(_checkWindow(prevDateStr)) return true;
-
-  return false;
+function isEventActive(nowMs){
+  return eventWindowState(S.ev,nowMs)==='open';
 }
 
-// ── canCaptureNow() — single gate for all capture entry points ──
-// Guest: only inside event window.
-// Owner: always allowed.
-// Returns true if capture is permitted, false otherwise.
+// ── canCaptureNow() — שער אחד לכל כניסות הצילום ──
+// אורח, מנהל ובעלים: אותו חלון בדיוק, מההתחלה שקבע בעל האירוע
+// עד הסיום שקבע + שעתיים. אין פטורים ואין תרחיש שמאריך.
 function canCaptureNow(){
-  if(!S.isGuest&&DB.currentUser&&DB.currentUser.role==='owner') return true;
-  // Manager: no bypass — enforces time window like Guest
-  // Guest: enforces time window
   return isEventActive();
 }
 
@@ -6518,30 +6580,38 @@ async function openCameraStream(){
   }
 }
 
+let _camWindowState=null;
 function updCamTmr(){
   const el=document.getElementById('cam-tmr');
-  if(!S.ev.date||!S.ev.endTime){el.textContent='--:--:--';return;}
-  const [eh,em]=S.ev.endTime.split(':').map(Number);
-  const [sh,sm]=(S.ev.startTime||'00:00').split(':').map(Number);
-  const end=new Date(S.ev.date);end.setHours(eh,em,0,0);
-  if(eh*60+em < sh*60+sm) end.setDate(end.getDate()+1);
-  // שעתיים גרייס
-  const grace=new Date(end.getTime()+2*60*60*1000);
+  // מעבר גבול בזמן שהמצלמה פתוחה: נפתח לבד בהתחלה, נסגר לבד בסוף+שעתיים
+  const _st=eventWindowState(S.ev);
+  if(_camWindowState&&_camWindowState!==_st&&S.cur==='camera'){
+    if(_st==='open'){_camWindowState=_st;toast('📸 הצילום נפתח!');startCam();return;}
+    if(_st==='after'&&S.camStream){S.camStream.getTracks().forEach(t=>t.stop());S.camStream=null;}
+  }
+  _camWindowState=_st;
+  const w=eventCaptureWindow(S.ev);
+  if(!w){el.textContent='--:--:--';return;}
   const now=Date.now();
-  const d=end-now;
-  const dGrace=grace-now;
-  if(dGrace<=0){
-    // הסתיים גם הגרייס — חסום לחלוטין
-    {
-      el.textContent='הסתיים';
-      el.style.color='var(--red)';
-      const shutter=document.getElementById('shutterEl');
-      if(shutter){shutter.style.opacity='0.3';shutter.style.pointerEvents='none';}
-    }
+  const d=w.endMs-now;
+  const dGrace=w.closeMs-now;
+  if(now<w.startMs){
+    el.textContent='טרם נפתח';
+    el.style.color='var(--amber)';
+    const shutter=document.getElementById('shutterEl');
+    if(shutter){shutter.style.opacity='0.3';shutter.style.pointerEvents='none';}
     return;
   }
+  if(dGrace<=0){
+    el.textContent='הסתיים';
+    el.style.color='var(--red)';
+    const shutter=document.getElementById('shutterEl');
+    if(shutter){shutter.style.opacity='0.3';shutter.style.pointerEvents='none';}
+    return;
+  }
+  const _sh=document.getElementById('shutterEl');
+  if(_sh){_sh.style.opacity='1';_sh.style.pointerEvents='auto';}
   if(d<=0){
-    // אירוע הסתיים אבל יש עוד גרייס
     const gMin=Math.floor(dGrace/60000),gSec=Math.floor((dGrace%60000)/1000);
     el.textContent=`+${String(gMin).padStart(2,'0')}:${String(gSec).padStart(2,'0')}`;
     el.style.color='var(--amber)';
@@ -6674,7 +6744,7 @@ async function toggleNightMode(){
 
 // ── TAKE PHOTO ──
 function takePhoto(){
-  if(!canCaptureNow()){toast('⏰ האירוע הסתיים');return;}
+  if(!canCaptureNow()){toast(eventWindowState(S.ev)==='before'?'⏰ הצילום עדיין לא נפתח':'⏰ האירוע הסתיים');return;}
   if(S.photos>=getPhotoLimit()){toast('הגעת למגבלת התמונות');return;}
   if(typeof getTimerSecs==='function'&&getTimerSecs()>0&&!burstInt){runTimerThenShoot();return;}
   takePhotoNow();
@@ -6725,7 +6795,7 @@ async function _fitBlobToUploadLimit(blob){
 }
 async function takePhotoNow(){
   if(_guestApprovalCheckNeeded()&&!(await checkGuestStillApproved()))return;
-  if(!canCaptureNow()){toast('⏰ האירוע הסתיים');return;}
+  if(!canCaptureNow()){toast(eventWindowState(S.ev)==='before'?'⏰ הצילום עדיין לא נפתח':'⏰ האירוע הסתיים');return;}
   if(S.photos>=getPhotoLimit()){toast('הגעת למגבלת התמונות');return;}
   if(_captureInFlight)return; // רצף לא חופף צילומים
   _captureInFlight=true;
@@ -7010,6 +7080,8 @@ async function uploadPhoto(dataURL,meta){
   const queueItem={dataURL,ts:captureId,captureId,type:'image',
     uploaderName,uploaderId,uploaderUid,deviceId,eventCode,source,capturedAt,
     scenarioId:photoObj.scenarioId,scenarioName:photoObj.scenarioName,
+    eventStartMs:(eventCaptureWindow(S.ev)||{}).startMs||null,
+    eventEndMs:(eventCaptureWindow(S.ev)||{}).endMs||null,
     storage:(S.ev&&S.ev.code===eventCode)?(S.ev.storage||null):resolveEventStorage(eventCode)};
   uploadQueue.push(queueItem);
   // ממתינים לשמירה ב-IndexedDB לפני העלאה — רענון מיד אחרי צילום לא
@@ -7066,10 +7138,45 @@ async function processUploadQueue(){
     let uploadedAt = null;
     // פריט ישן בתור בלי הגדרת ענן: נסה למצוא את ענן האירוע מ-Firestore,
     // כדי שהעלאה חוזרת לא תיפול לענן ברירת המחדל בטעות.
-    let itemStorage=item.storage||resolveEventStorage(item.eventCode);
-    if(!itemStorage&&item.eventCode&&!(S.ev&&S.ev.code===item.eventCode)){
-      try{const fbEv=await fbGetEvent(item.eventCode);if(fbEv&&fbEv.storage)itemStorage=fbEv.storage;}catch(e){}
+    let itemStorage=resolveEventStorage(item.eventCode,item.storage);
+    if(!itemStorage&&item.eventCode){
+      // בעל האירוע אולי חיבר ענן בינתיים ממכשיר אחר — בודקים בשרת בכל סבב
+      try{const fbEv=await fbGetEvent(item.eventCode);if(fbEv&&validEventStorage(fbEv.storage))itemStorage=fbEv.storage;}catch(e){}
     }
+    if(!itemStorage&&!item.cloudURL){
+      // אין ענן בעלים: לא מנסים להעלות לשום מקום. הפריט נשמר בתור
+      // ויעלה אוטומטית אם בעל האירוע יחבר ענן.
+      item.retryCount=(item.retryCount||0)+1;
+      await saveQueueToIDB(item);
+      scheduleQueueRetry(item);
+      if(!item.noCloudWarned){item.noCloudWarned=true;
+        toast('⚠ לאירוע הזה לא חובר ענן של בעל האירוע — התמונות נשמרות בתור במכשיר ולא עולות לשום ענן. בעל האירוע צריך לחבר את הענן שלו בעריכת האירוע.',7000);}
+      uploadQueue.shift();uploadQueue.push(item);
+      continue;
+    }
+    // שער חלון זמן לתור: מחוץ לחלון האחד לא מעלים לענן ולא מנסים
+    // לרשום — אחרת נוצר קובץ יתום בענן הבעלים בלי רישום בגלריה.
+    // הפריט נשאר בתור; אם בעל האירוע יאריך את הסיום, לחיצה על
+    // תג התור תנסה שוב מול הזמנים החדשים מהשרת.
+    let _qw=(S.ev&&S.ev.code===item.eventCode)
+      ?eventCaptureWindow(S.ev)
+      :eventCaptureWindow({startMs:item.eventStartMs,endMs:item.eventEndMs});
+    if(!_qw||Date.now()<_qw.startMs||Date.now()>_qw.closeMs){
+      try{
+        const fbEv2=await fbGetEvent(item.eventCode);
+        if(fbEv2){_qw=eventCaptureWindow(fbEv2);
+          if(validEventStorage(fbEv2.storage))itemStorage=fbEv2.storage;}
+      }catch(e){}
+    }
+    if(!_qw||Date.now()<_qw.startMs||Date.now()>_qw.closeMs){
+      item.retryCount=(item.retryCount||0)+1;
+      await saveQueueToIDB(item);
+      if(!item.windowWarned){item.windowWarned=true;
+        toast('⏰ חלון הצילום סגור — התמונות נשמרות בתור במכשיר ולא עולות לענן. אם בעל האירוע יאריך את שעת הסיום, לחץ על תג התור כדי לנסות שוב.',8000);}
+      uploadQueue.shift();uploadQueue.push(item);
+      continue;
+    }
+    item.windowWarned=false;
     // אם הקובץ כבר עלה לענן בניסיון קודם ורק הרישום בשרת נכשל,
     // לא מעלים אותו שוב לענן — רק מנסים לרשום שוב.
     if(item.cloudURL){cloudURL=item.cloudURL;uploadedAt=item.cloudUploadedAt||null;}
@@ -7200,7 +7307,9 @@ async function toggleRec(){
           const queueItem={type:'video',blob,ext,ts:captureId,captureId,
             uploaderName,uploaderUid:(mpCurrentUser&&mpCurrentUser.uid)||null,
             eventCode,source:getEntrySource(),capturedAt:ts,
-            scenarioId:'main',scenarioName:'האירוע המרכזי',
+            scenarioId:getActiveScenario().id,scenarioName:getActiveScenario().n,
+            eventStartMs:(eventCaptureWindow(S.ev)||{}).startMs||null,
+            eventEndMs:(eventCaptureWindow(S.ev)||{}).endMs||null,
             storage:S.ev.storage||null};
           uploadQueue.push(queueItem);
           const saved=await saveQueueToIDB(queueItem);
@@ -7218,7 +7327,8 @@ async function toggleRec(){
     S.recTimer=setInterval(()=>{
       S.recSecs++;const m=Math.floor(S.recSecs/60),sec=S.recSecs%60;
       const el=document.getElementById('cam-rectm');if(el)el.textContent=`${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
-      if(S.recSecs>=maxVideoSeconds()){toast('⏹ הגעת למגבלת הסרטון ('+maxVideoSeconds()+' שניות)');stopRec();}
+      if(!canCaptureNow()){toast('⏰ חלון הצילום נסגר — ההקלטה נעצרה');stopRec();}
+      else if(S.recSecs>=maxVideoSeconds()){toast('⏹ הגעת למגבלת הסרטון ('+maxVideoSeconds()+' שניות)');stopRec();}
     },1000);
     const rec=document.getElementById('cam-rec');if(rec)rec.style.display='flex';
     const core=document.getElementById('shutterCore');if(core)core.style.cssText='background:var(--red);border-radius:6px;width:28px;height:28px;';
@@ -7345,7 +7455,7 @@ let burstTimer=null;let burstInt=null;let isBursting=false;
 function startBurst(e){
   if(S.camMode!=='photo')return;
   if(burstTimer||burstInt) return; // לחיצה כפולה לא יוצרת שני רצפים
-  if(!canCaptureNow()){toast('⏰ האירוע הסתיים');return;}
+  if(!canCaptureNow()){toast(eventWindowState(S.ev)==='before'?'⏰ הצילום עדיין לא נפתח':'⏰ האירוע הסתיים');return;}
   burstTimer=setTimeout(()=>{
     isBursting=true;
     toast('📸 רצף — שחרר לעצור');
@@ -7539,6 +7649,9 @@ function renderChatLog(){
   el.scrollTop=el.scrollHeight;
 }
 async function sendMsg(){
+  const _role=currentEventRole();
+  if(_role!=='owner'&&_role!=='manager'&&_role!=='guest'){
+    toast('⚠ הצ׳אט פתוח רק לבעל האירוע, למנהל ולאורחים מורשים לצלם');return;}
   const inp=document.getElementById('chat-inp');
   const text=inp?inp.value.trim():'';
   if(!text)return;
@@ -7547,6 +7660,8 @@ async function sendMsg(){
   try{
     await ensureGuestAuth();
     const role=currentEventRole();
+    if(role!=='owner'&&role!=='manager'&&role!=='guest'){
+      toast('⚠ הצ׳אט פתוח רק לבעל האירוע, למנהל ולאורחים מורשים לצלם');return;}
     await db.collection('events').doc(S.ev.code).collection('messages').add({
       text:text,
       senderUid:mpCurrentUser?mpCurrentUser.uid:'',

@@ -177,6 +177,7 @@ test('REL-04: תור — captureId ייחודי באותה מילישנייה, �
     DB.currentUser = null;
     S.isGuest = true; S.guestName = 'אורח'; S.photos = 0; S.pending = 0;
     S.ev = { code: 'STREL4', name: 'אירוע', ownerId: 'sim-owner', pilot: true,
+      storage: { provider: 'cloudinary', cloudName: 'sim', uploadPreset: 'sim-preset', folder: 'ev' },
       date: new Date().toISOString().slice(0, 10), startTime: '00:00', endTime: '23:59' };
     window.eventPhotos = { STREL4: [] };
     uploadQueue = [];
@@ -202,14 +203,16 @@ test('REL-04: תור — captureId ייחודי באותה מילישנייה, �
     const d2 = scheduleQueueRetry({ retryCount: 3 });
     if (_queueRetryTimer) { clearTimeout(_queueRetryTimer); _queueRetryTimer = null; }
     // וידאו בתור
-    S.ev = { code: 'STREL4', name: 'אירוע', ownerId: 'sim-owner', pilot: true };
+    S.ev = { code: 'STREL4', name: 'אירוע', ownerId: 'sim-owner', pilot: true,
+      storage: { provider: 'cloudinary', cloudName: 'sim', uploadPreset: 'sim-preset', folder: 'ev' } };
     window.uploadVideoToCloudinary = async () => ({
       url: 'https://res.cloudinary.com/sim/video/upload/v.mp4',
       uploadedAt: new Date().toISOString() });
     const vidCapture = makeCaptureId();
     uploadQueue = [{ type: 'video', blob: new Blob(['x'], { type: 'video/mp4' }),
       ext: 'mp4', ts: vidCapture, captureId: vidCapture, uploaderName: 'אורח',
-      eventCode: 'STREL4', capturedAt: new Date().toISOString(), storage: null }];
+      eventCode: 'STREL4', capturedAt: new Date().toISOString(),
+      storage: { provider: 'cloudinary', cloudName: 'sim', uploadPreset: 'sim-preset', folder: 'ev' } }];
     await processUploadQueue();
     const vidDoc = Object.values(window.__store).find(d => d && d.type === 'video');
     return { queueIds, localUids, queueAfter: uploadQueue.length,
@@ -252,11 +255,11 @@ test('REL-04b: public_id דטרמיניסטי — already exists ו-preset דו�
     };
     const blob = new Blob(['x'], { type: 'image/jpeg' });
     const url1 = await cloudinaryUpload({ blob, filename: 'photo.jpg', resourceType: 'image',
-      eventCode: 'STREL4', storage: { cloudName: 'sim', uploadPreset: 'p', folder: 'ev' },
+      eventCode: 'STREL4', storage: { provider: 'cloudinary', cloudName: 'sim', uploadPreset: 'p', folder: 'ev' },
       folder: 'ev/guest', captureId: 'cap_test_123', ext: 'jpg' });
     mode = 'reject';
     const url2 = await cloudinaryUpload({ blob, filename: 'photo.jpg', resourceType: 'image',
-      eventCode: 'STREL4', storage: { cloudName: 'sim', uploadPreset: 'p', folder: 'ev' },
+      eventCode: 'STREL4', storage: { provider: 'cloudinary', cloudName: 'sim', uploadPreset: 'p', folder: 'ev' },
       folder: 'ev/guest', captureId: 'cap_test_456', ext: 'jpg' });
     window.fetch = realFetch;
     return { url1, url2, calls };

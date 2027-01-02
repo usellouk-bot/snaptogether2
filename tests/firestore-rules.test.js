@@ -54,6 +54,8 @@ beforeEach(async () => {
       ownerId: OWNER_UID, date: '2026-06-14',
       startTime: '10:00', endTime: '23:00',
       cameras: 5, storageGB: 5, projectionActive: false,
+      storage: { provider:'cloudinary', cloudName:'sim', uploadPreset:'sim-preset', folder:'sim-folder' },
+      startMs: Date.now() - 3600000, endMs: Date.now() + 4 * 3600000,
       activeManagerCount: 1, // מנהל פעיל אחד seeded למטה; תקרה שניים
     });
     // Seed admin-by-document (console-created in production)
@@ -151,7 +153,8 @@ describe('Events — Read', () => {
 });
 
 describe('Events — Create', () => {
-  const newEv = (uid) => ({ code:'STNEW', paid:false, pilot:true, free:true, deleted:false, ownerId:uid });
+  const newEv = (uid) => ({ code:'STNEW', paid:false, pilot:true, free:true, deleted:false, ownerId:uid,
+    storage:{ provider:'cloudinary', cloudName:'sim', uploadPreset:'sim-preset', folder:'sim-folder' } });
   test('✅ non-anonymous owner creates with matching ownerId',
     () => assertSucceeds(owner().firestore().collection('events').doc('STNEW').set(newEv(OWNER_UID))));
   test('❌ anonymous cannot create event',
@@ -401,7 +404,8 @@ describe('SEC — Events list exposure', () => {
 });
 
 describe('SEC — Event create cannot fake payment', () => {
-  const base = { code:'STNEW2', deleted:false, ownerId:OWNER_UID };
+  const base = { code:'STNEW2', deleted:false, ownerId:OWNER_UID,
+    storage:{ provider:'cloudinary', cloudName:'sim', uploadPreset:'sim-preset', folder:'sim-folder' } };
   test('❌ owner cannot create paid=true',
     () => assertFails(owner().firestore().collection('events').doc('STNEW2')
       .set({ ...base, paid:true })));
@@ -535,7 +539,8 @@ describe('SEC — Night fixes: invite expiry, quotas, photo re-register', () => 
   test('✅ owner creates pilot event with pilot quotas',
     () => assertSucceeds(owner().firestore().collection('events').doc('STOK1')
       .set({ code:'STOK1', paid:false, pilot:true, ownerId:OWNER_UID,
-        cameras:5, storageGB:5 })));
+        cameras:5, storageGB:5,
+        storage:{ provider:'cloudinary', cloudName:'sim', uploadPreset:'sim-preset', folder:'sim-folder' } })));
   test('✅ uploader re-register same photo (uploadedAt only) succeeds',
     () => assertSucceeds(photo(guest()).update({ uploadedAt: Date.now() })));
   test('❌ uploader cannot change url even with uploadedAt',
@@ -655,23 +660,29 @@ describe('FIX 2026-12-23 — disabled admin, manager home, chat, upload window',
       uploaderUid: GUEST_UID, uploaderName: 'Guest',
       url: 'https://res.cloudinary.com/sim/image/upload/early.jpg', type: 'image',
       uploadedAt: Date.now(), uploadedAtMs: Date.now() }));
-    await assertSucceeds(photo(owner(), 'p-owner-early').set({
+    // חלון אחד לכולם: גם בעלים לא מעלה לפני ההתחלה שקבע
+    await assertFails(photo(owner(), 'p-owner-early').set({
       uploaderUid: OWNER_UID, uploaderName: 'Owner',
       url: 'https://res.cloudinary.com/sim/image/upload/owner.jpg', type: 'image',
       uploadedAt: Date.now(), uploadedAtMs: Date.now() }));
   });
 
-  test('❌ manager cannot move event beyond two-hour buffer', async () => {
+  test('❌ manager can only shrink inside original owner times', async () => {
     const start = Date.now() + 86400000;
     await testEnv.withSecurityRulesDisabled(async (ctx) => {
       await ctx.firestore().collection('events').doc('STTEST1').update({
         startMs: start, endMs: start + 4 * 3600000,
         originalStartMs: start, originalEndMs: start + 4 * 3600000 });
     });
+    // בתוך המקור — מותר
     await assertSucceeds(ev(manager()).update({
-      startMs: start + 3600000, endMs: start + 5 * 3600000 }));
+      startMs: start + 3600000, endMs: start + 3 * 3600000 }));
+    // דחיית סיום מעבר למקור — אסור
     await assertFails(ev(manager()).update({
-      startMs: start + 3 * 3600000, endMs: start + 7 * 3600000 }));
+      startMs: start + 3600000, endMs: start + 5 * 3600000 }));
+    // הקדמת התחלה לפני המקור — אסור
+    await assertFails(ev(manager()).update({
+      startMs: start - 3600000, endMs: start + 3 * 3600000 }));
   });
 });
 
@@ -802,5 +813,103 @@ describe('SEC — Manager cap: two active managers maximum', () => {
     await fillCap();
     await assertFails(ev(owner()).update({
       activeManagerCount:1, lastRevokedManagerUid:MANAGER2_UID }));
+  });
+});
+
+describe('SEC v7 — owner-cloud URL, chat roles, 2h window, cloud-required create (2027-01-02)', () => {
+  const msg = (ctx, id) => ctx.firestore().collection('events').doc('STTEST1')
+    .collection('messages').doc(id);
+  const guestPhoto = (id, url, type='image') => photo(guest(), id).set({
+    uploaderUid: GUEST_UID, uploaderName: 'Guest', url, type,
+    capturedAt: new Date().toISOString(), uploadedAt: Date.now(), uploadedAtMs: Date.now() });
+
+  test('✅ guest photo in owner cloud succeeds; ❌ external cloud injection fails', async () => {
+    await assertSucceeds(guestPhoto('v7-ok', 'https://res.cloudinary.com/sim/image/upload/sim-folder/guest/p.jpg'));
+    await assertFails(guestPhoto('v7-ext', 'https://res.cloudinary.com/attacker/image/upload/p.jpg'));
+    await assertFails(guestPhoto('v7-similar', 'https://res.cloudinary.com/sim-evil/image/upload/p.jpg'));
+    await assertFails(photo(owner(), 'v7-owner-ext').set({
+      uploaderUid: OWNER_UID, uploaderName: 'Owner',
+      url: 'https://res.cloudinary.com/attacker/image/upload/p.jpg', type: 'image' }));
+  });
+
+  test('❌ resource type must match: image type with video URL fails, video in owner cloud succeeds', async () => {
+    await assertFails(guestPhoto('v7-mismatch', 'https://res.cloudinary.com/sim/video/upload/v.mp4', 'image'));
+    await assertSucceeds(guestPhoto('v7-video', 'https://res.cloudinary.com/sim/video/upload/sim-folder/guest/v.mp4', 'video'));
+  });
+
+  test('❌ event without owner cloud registers no photo at all', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('events').doc('STTEST1').update({ storage: null });
+    });
+    await assertFails(guestPhoto('v7-nocloud', 'https://res.cloudinary.com/sim/image/upload/p.jpg'));
+    await assertFails(photo(owner(), 'v7-nocloud-owner').set({
+      uploaderUid: OWNER_UID, uploaderName: 'Owner',
+      url: 'https://res.cloudinary.com/dufzgvkzi/image/upload/p.jpg', type: 'image' }));
+  });
+
+  test('❌ chat is closed to code-only outsiders; role spoofing fails', async () => {
+    await assertFails(msg(other(), 'v7-m1').set({
+      text: 'hi', senderUid: OTHER_UID, senderName: 'Outsider', senderRole: 'guest',
+      createdAtMs: Date.now(), createdAt: new Date().toISOString() }));
+    await assertFails(msg(other(), 'v7-m1').get());
+    await assertFails(msg(anon(), 'v7-m2').set({
+      text: 'hi', senderUid: ANON_UID, senderName: 'Anon', senderRole: 'anonymous',
+      createdAtMs: Date.now(), createdAt: new Date().toISOString() }));
+    await assertFails(msg(guest(), 'v7-m3').set({
+      text: 'hi', senderUid: GUEST_UID, senderName: 'Guest', senderRole: 'owner',
+      createdAtMs: Date.now(), createdAt: new Date().toISOString() }));
+    await assertSucceeds(msg(guest(), 'v7-m4').set({
+      text: 'hi', senderUid: GUEST_UID, senderName: 'Guest', senderRole: 'guest',
+      createdAtMs: Date.now(), createdAt: new Date().toISOString() }));
+    await assertSucceeds(msg(owner(), 'v7-m5').set({
+      text: 'hi', senderUid: OWNER_UID, senderName: 'Owner', senderRole: 'owner',
+      createdAtMs: Date.now(), createdAt: new Date().toISOString() }));
+    await assertFails(ev(other()).collection('messages').get());
+  });
+
+  test('❌ upload window: exact start to end+2h, no early entry, no exemptions', async () => {
+    const setWin = (startMs, endMs) => testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('events').doc('STTEST1').update({ startMs, endMs });
+    });
+    // שעה לפני ההתחלה — סגור לאורח, למנהל ולבעלים
+    await setWin(Date.now() + 3600000, Date.now() + 5 * 3600000);
+    await assertFails(guestPhoto('v7-early-guest', 'https://res.cloudinary.com/sim/image/upload/e1.jpg'));
+    await assertFails(photo(manager(), 'v7-early-mgr').set({
+      uploaderUid: MANAGER_UID, uploaderName: 'Mgr',
+      url: 'https://res.cloudinary.com/sim/image/upload/e2.jpg', type: 'image' }));
+    await assertFails(photo(owner(), 'v7-early-owner').set({
+      uploaderUid: OWNER_UID, uploaderName: 'Owner',
+      url: 'https://res.cloudinary.com/sim/image/upload/e3.jpg', type: 'image' }));
+    // רגע אחרי ההתחלה — פתוח
+    await setWin(Date.now() - 60000, Date.now() + 3600000);
+    await assertSucceeds(guestPhoto('v7-just-open', 'https://res.cloudinary.com/sim/image/upload/o1.jpg'));
+    // סיום לפני שעתיים פחות דקה — עדיין פתוח; לפני שעתיים ודקה — סגור לכולם
+    await setWin(Date.now() - 6 * 3600000, Date.now() - 2 * 3600000 + 60000);
+    await assertSucceeds(guestPhoto('v7-grace-open', 'https://res.cloudinary.com/sim/image/upload/g1.jpg'));
+    await setWin(Date.now() - 6 * 3600000, Date.now() - 2 * 3600000 - 60000);
+    await assertFails(guestPhoto('v7-grace-closed', 'https://res.cloudinary.com/sim/image/upload/g2.jpg'));
+    await assertFails(photo(owner(), 'v7-late-owner').set({
+      uploaderUid: OWNER_UID, uploaderName: 'Owner',
+      url: 'https://res.cloudinary.com/sim/image/upload/g3.jpg', type: 'image' }));
+  });
+
+  test('❌ guest upload window ends 2h after event end (not a week)', async () => {
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('events').doc('STTEST1').update({
+        startMs: Date.now() - 5 * 3600000, endMs: Date.now() - 3600000 });
+    });
+    await assertSucceeds(guestPhoto('v7-window-1h', 'https://res.cloudinary.com/sim/image/upload/w1.jpg'));
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('events').doc('STTEST1').update({
+        startMs: Date.now() - 8 * 3600000, endMs: Date.now() - 3 * 3600000 });
+    });
+    await assertFails(guestPhoto('v7-window-3h', 'https://res.cloudinary.com/sim/image/upload/w3.jpg'));
+  });
+
+  test('❌ owner cannot create an event without owner cloud; admin still can', async () => {
+    await assertFails(owner().firestore().collection('events').doc('STNOCLOUD')
+      .set({ code:'STNOCLOUD', paid:false, pilot:true, deleted:false, ownerId:OWNER_UID }));
+    await assertSucceeds(admin().firestore().collection('events').doc('STADMNOCLOUD')
+      .set({ code:'STADMNOCLOUD', paid:false, adminCreated:true, deleted:false, ownerId:ADMIN_UID }));
   });
 });

@@ -10,7 +10,8 @@
  * OC-02: בדיקת חיבור עם פרטים שגויים → שגיאה בעברית, האירוע לא נוצר
  * OC-03: בדיקת חיבור תקינה → האירוע נוצר ו-storage נשמר במסמך
  * OC-04: העלאת תמונת אורח הולכת לענן בעל האירוע, לא לברירת המחדל
- * OC-05: אירוע בלי storage עדיין מעלה לענן המקורי של Momenpix
+ * OC-05: אירוע בלי storage לא מעלה לשום ענן (אין נפילה לענן Momenpix)
+ * OC-07: וידאו/ענן חלקי בלי פרטים מלאים נחסמים; אזהרת preset ייעודי מוצגת
  *
  * רץ מול baseURL מהקונפיג (מקומי או פרוס), לא כתובת קשיחה.
  */
@@ -282,7 +283,7 @@ test('OC-04: העלאת תמונת אורח הולכת לענן בעל האיר�
   expect(fe[0].entries.folder).toContain('my-event-folder');
 });
 
-test('OC-05: אירוע בלי storage עדיין מעלה לענן המקורי של Momenpix', async ({ page }) => {
+test('OC-05: אירוע בלי storage לא מעלה לשום ענן — אין נפילה לענן Momenpix', async ({ page }) => {
   const calls = await openApp(page, cloudinaryOK);
 
   const result = await page.evaluate(async (dataURL) => {
@@ -290,11 +291,35 @@ test('OC-05: אירוע בלי storage עדיין מעלה לענן המקורי
     return window.uploadToCloudinary(dataURL, 'SIMOC5', 'אורח', {});
   }, TINY_JPEG_DATA_URL);
 
-  expect(result && result.url).toContain('res.cloudinary.com/dufzgvkzi/');
-  expect(calls.length).toBe(1);
-  expect(calls[0].url).toContain('/v1_1/dufzgvkzi/image/upload');
-  const fe = await page.evaluate(() => window.__formEntries);
-  expect(fe[0].entries.upload_preset).toBe('snaptogether');
+  expect(result, 'בלי ענן בעלים ההעלאה חייבת להיחסם').toBeNull();
+  expect(calls.length, 'אסור לפנות ל-Cloudinary בכלל בלי ענן בעלים').toBe(0);
+});
+
+test('OC-07: וידאו וענן חלקי נחסמים בלי פרטי בעלים מלאים; אזהרת preset מוצגת', async ({ page }) => {
+  const calls = await openApp(page, cloudinaryOK);
+
+  const result = await page.evaluate(async () => {
+    S.ev = { code: 'SIMOC7', name: 'אירוע', date: '2027-01-15' }; // בלי storage
+    const video = await window.uploadVideoToCloudinary(
+      new Blob(['x'.repeat(1000)], { type: 'video/mp4' }), 'SIMOC7', 'mp4', null, { uploaderName: 'אורח' });
+    // ענן חלקי: שם ענן בלי הרשאה — לא תקין להעלאה
+    S.ev = { code: 'SIMOC7', storage: { provider: 'cloudinary', cloudName: 'owner-cloud' } };
+    const partial = await window.uploadToCloudinary(
+      'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////2wBDAf//////////////////////////////////////////////////////////////////////////////////////wAARCAABAAEDASIAAhEBAxEB/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/xAAUAQEAAAAAAAAAAAAAAAAAAAAA/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AvwH/2Q==',
+      'SIMOC7', 'אורח', {});
+    return { video, partial };
+  });
+
+  expect(result.video).toBeNull();
+  expect(result.partial).toBeNull();
+  expect(calls.length, 'אף העלאה לא יצאה החוצה').toBe(0);
+
+  // אזהרת preset ייעודי + מחיקה אחרי האירוע מופיעה ביצירה ובעריכה
+  const warnings = await page.evaluate(() =>
+    [...document.querySelectorAll('div')].filter(d =>
+      d.textContent.includes('הרשאה ייעודית רק לאירוע הזה')
+      && d.textContent.includes('מחק אותה מיד אחרי האירוע')).length);
+  expect(warnings).toBeGreaterThanOrEqual(2);
 });
 
 // ── OC-06: פיילוט ללא מגבלת תמונות ─────────────────────────────────────────
