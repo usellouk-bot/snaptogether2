@@ -884,7 +884,7 @@ check('ST-CLOUD-019: תור בלי ענן בעלים לא מעלה ומודיע 
   && html.includes('validEventStorage(fbEv.storage)'));
 check('ST-SEC-V7-001: rules — תמונה רק מענן בעל האירוע, בלי ענן אין רישום',
   rules.includes('function photoUrlInEventCloud(url, eventCode, type)')
-  && rules.includes("eventData(eventCode).storage.cloudName")
+  && rules.includes("ev.storage.cloudName")
   && !rules.includes("url.matches('https://res[.]cloudinary[.]com/.+')"));
 check('ST-SEC-V7-002: rules — צ׳אט רק למורשים עם תפקיד אמיתי',
   rules.includes('function canChat(eventCode)')
@@ -892,8 +892,8 @@ check('ST-SEC-V7-002: rules — צ׳אט רק למורשים עם תפקיד א�
   && rules.includes('allow get, list: if isSignedIn() && canChat(eventCode);')
   && !rules.includes("'registered','anonymous'"));
 check('ST-SEC-V7-003: rules — חלון אחד מדויק: התחלה עד סיום+שעתיים, בלי הקדמה ובלי פטורים',
-  rules.includes('request.time.toMillis() >= eventData(eventCode).startMs')
-  && rules.includes('eventData(eventCode).endMs + 7200000')
+  rules.includes('request.time.toMillis() >= ev.startMs')
+  && rules.includes('ev.endMs + 7200000')
   && !rules.includes('startMs - 7200000')
   && !rules.includes('604800000')
   && (()=>{const i=rules.indexOf('function uploadWindowOpen');
