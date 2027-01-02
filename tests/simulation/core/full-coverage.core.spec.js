@@ -232,9 +232,15 @@ test('FC-05: כפתורי בית וניווט לכל המסכים בלי שגי�
   const screens = ['login', 'register', 'guest', 'manager_entry', 'create', 'package', 'ai_package',
     'payment', 'cloud', 'share', 'edit_event', 'scenarios', 'gallery', 'filter', 'live', 'album',
     'clip', 'storage', 'download', 'welcome', 'manager_dashboard', 'home'];
+  const pilotHidden = ['package', 'ai_package', 'payment', 'cloud', 'album', 'clip'];
   for (const s of screens) {
     await page.evaluate(x => { S.isGuest = false; nav(x); }, s);
-    await expect(page.locator('#s-' + s), 'מסך ' + s).toHaveClass(/active/);
+    if (pilotHidden.includes(s)) {
+      // הסתרת תצוגה לפיילוט: ניווט חסום, הקוד נשמר
+      await expect(page.locator('#s-' + s), 'מסך מוסתר ' + s).not.toHaveClass(/active/);
+    } else {
+      await expect(page.locator('#s-' + s), 'מסך ' + s).toHaveClass(/active/);
+    }
     await page.waitForTimeout(60);
   }
   expect(errors).toEqual([]);
@@ -288,10 +294,14 @@ test('FC-07: שיתוף — העתקה וקישורי WhatsApp/SMS/מייל; ה�
 test('FC-08: גלריה וסינון והקרנה ואלבום וקליפ ואחסון והורדה נטענים בלי קריסה', async ({ page }) => {
   const errors = await openApp(page);
   await seedOwnerEvent(page);
-  for (const s of ['gallery', 'filter', 'live', 'album', 'clip', 'storage', 'download']) {
+  for (const s of ['gallery', 'filter', 'live', 'storage', 'download']) {
     await page.evaluate(x => nav(x), s);
     await expect(page.locator('#s-' + s)).toHaveClass(/active/);
     await page.waitForTimeout(250);
+  }
+  for (const s of ['album', 'clip']) {
+    await page.evaluate(x => nav(x), s);
+    await expect(page.locator('#s-' + s), 'מוסתר בפיילוט ' + s).not.toHaveClass(/active/);
   }
   await page.evaluate(() => { nav('filter'); setFTab('time'); setFTab('guest'); });
   await page.evaluate(() => { nav('live'); setLiveLayout('3x2'); setLiveLayout('2x2'); setLiveLayout('1x1'); copyLiveLink(); });

@@ -173,6 +173,7 @@ test('SEC-06: תור — כשל רישום שומר פריט, הצלחה מסי�
     };
     uploadQueue = [{ dataURL: 'data:image/jpeg;base64,x', ts: '2027-01-15T19:00:00.000Z#ABCD1234',
       capturedAt: '2027-01-15T19:00:00.000Z', eventCode: 'STREAL1', uploaderName: 'אורח',
+      eventStartMs: Date.now() - 3600000, eventEndMs: Date.now() + 3600000,
       storage: { provider: 'cloudinary', cloudName: 'sim', uploadPreset: 'sim-preset', folder: 'ev' } }];
     await processUploadQueue();
     const afterFail = { queue: uploadQueue.length, cloudCalls: window.__cloudCalls,

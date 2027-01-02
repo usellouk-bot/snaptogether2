@@ -212,6 +212,7 @@ test('REL-04: תור — captureId ייחודי באותה מילישנייה, �
     uploadQueue = [{ type: 'video', blob: new Blob(['x'], { type: 'video/mp4' }),
       ext: 'mp4', ts: vidCapture, captureId: vidCapture, uploaderName: 'אורח',
       eventCode: 'STREL4', capturedAt: new Date().toISOString(),
+      eventStartMs: Date.now() - 3600000, eventEndMs: Date.now() + 3600000,
       storage: { provider: 'cloudinary', cloudName: 'sim', uploadPreset: 'sim-preset', folder: 'ev' } }];
     await processUploadQueue();
     const vidDoc = Object.values(window.__store).find(d => d && d.type === 'video');

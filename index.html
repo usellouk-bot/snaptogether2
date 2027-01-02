@@ -7158,9 +7158,8 @@ async function processUploadQueue(){
     // לרשום — אחרת נוצר קובץ יתום בענן הבעלים בלי רישום בגלריה.
     // הפריט נשאר בתור; אם בעל האירוע יאריך את הסיום, לחיצה על
     // תג התור תנסה שוב מול הזמנים החדשים מהשרת.
-    let _qw=(S.ev&&S.ev.code===item.eventCode)
-      ?eventCaptureWindow(S.ev)
-      :eventCaptureWindow({startMs:item.eventStartMs,endMs:item.eventEndMs});
+    let _qw=((S.ev&&S.ev.code===item.eventCode)?eventCaptureWindow(S.ev):null)
+      ||eventCaptureWindow({startMs:item.eventStartMs,endMs:item.eventEndMs});
     if(!_qw||Date.now()<_qw.startMs||Date.now()>_qw.closeMs){
       try{
         const fbEv2=await fbGetEvent(item.eventCode);

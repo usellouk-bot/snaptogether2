@@ -190,6 +190,10 @@ test('FIX-06: עריכת מנהל שומרת רק זמנים; דחיית בעל�
     document.getElementById('ed-start').value = '20:00';
     document.getElementById('ed-end').value = '23:30';
     await saveEditEvent();
+    const extendPatch = window.__savedDocs.filter(d => d.update && d.collection === 'events').pop();
+    // מנהל מכווץ בתוך זמני הבעלים — מותר, ורק שדות זמן נשמרים
+    document.getElementById('ed-end').value = '23:00';
+    await saveEditEvent();
     const mgrPatch = window.__savedDocs.filter(d => d.update && d.collection === 'events').pop();
     // בעלים דוחה
     mpCurrentUser = { uid: 'owner1', isAnonymous: false, email: 'o@sim.test' };
@@ -197,8 +201,9 @@ test('FIX-06: עריכת מנהל שומרת רק זמנים; דחיית בעל�
     renderEditEvent();
     document.getElementById('ed-newdate').value = '2027-03-01';
     await saveEditEvent();
-    return { mgrKeys: mgrPatch ? Object.keys(mgrPatch.data).sort() : [], newDate: S.ev.date };
+    return { mgrKeys: mgrPatch ? Object.keys(mgrPatch.data).sort() : [], newDate: S.ev.date, extendRejected: !extendPatch };
   });
+  expect(result.extendRejected).toBe(true); // הארכת סיום מעבר לבעלים נדחית
   expect(result.mgrKeys).toEqual(['date', 'endMs', 'endTime', 'startMs', 'startTime']);
   expect(result.newDate).toBe('2027-03-01');
 });

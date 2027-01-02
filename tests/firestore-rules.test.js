@@ -154,6 +154,7 @@ describe('Events — Read', () => {
 
 describe('Events — Create', () => {
   const newEv = (uid) => ({ code:'STNEW', paid:false, pilot:true, free:true, deleted:false, ownerId:uid,
+    startMs: Date.now() + 86400000, endMs: Date.now() + 86400000 + 4 * 3600000,
     storage:{ provider:'cloudinary', cloudName:'sim', uploadPreset:'sim-preset', folder:'sim-folder' } });
   test('✅ non-anonymous owner creates with matching ownerId',
     () => assertSucceeds(owner().firestore().collection('events').doc('STNEW').set(newEv(OWNER_UID))));
@@ -405,6 +406,7 @@ describe('SEC — Events list exposure', () => {
 
 describe('SEC — Event create cannot fake payment', () => {
   const base = { code:'STNEW2', deleted:false, ownerId:OWNER_UID,
+    startMs: Date.now() + 86400000, endMs: Date.now() + 86400000 + 4 * 3600000,
     storage:{ provider:'cloudinary', cloudName:'sim', uploadPreset:'sim-preset', folder:'sim-folder' } };
   test('❌ owner cannot create paid=true',
     () => assertFails(owner().firestore().collection('events').doc('STNEW2')
@@ -540,6 +542,7 @@ describe('SEC — Night fixes: invite expiry, quotas, photo re-register', () => 
     () => assertSucceeds(owner().firestore().collection('events').doc('STOK1')
       .set({ code:'STOK1', paid:false, pilot:true, ownerId:OWNER_UID,
         cameras:5, storageGB:5,
+        startMs: Date.now() + 86400000, endMs: Date.now() + 86400000 + 4 * 3600000,
         storage:{ provider:'cloudinary', cloudName:'sim', uploadPreset:'sim-preset', folder:'sim-folder' } })));
   test('✅ uploader re-register same photo (uploadedAt only) succeeds',
     () => assertSucceeds(photo(guest()).update({ uploadedAt: Date.now() })));

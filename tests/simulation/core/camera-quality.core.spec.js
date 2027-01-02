@@ -14,7 +14,8 @@ async function openApp(page) {
   await page.evaluate(() => {
     mpCurrentUser = { uid: 'sim-owner', isAnonymous: false, email: 'owner@sim.test' };
     S.isGuest = false;
-    S.ev = { code: 'STSIM1', name: 'אירוע סימולציה', date: '2027-01-15', startTime: '19:00', endTime: '23:00',
+    const _d = new Date(); const _iso = _d.getFullYear() + '-' + String(_d.getMonth()+1).padStart(2,'0') + '-' + String(_d.getDate()).padStart(2,'0');
+    S.ev = { code: 'STSIM1', name: 'אירוע סימולציה', date: _iso, startTime: '00:00', endTime: '23:59',
       ownerId: 'sim-owner', pilot: true, free: true, freePlan: true,
       storage: { provider: 'cloudinary', cloudName: 'owner-cloud', uploadPreset: 'owner-preset', folder: 'sim' } };
     DB.currentUser = { name: 'Sim', email: 'owner@sim.test', uid: 'sim-owner', role: 'owner' };
